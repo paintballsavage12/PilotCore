@@ -1,0 +1,484 @@
+"""Main RunePilot PySide6 application window with 11-item left navigation and global safety controls."""
+
+from __future__ import annotations
+
+from pathlib import Path
+
+from PySide6.QtCore import Qt, QTimer, Signal
+from PySide6.QtGui import QIcon, QKeySequence, QPixmap, QShortcut
+from PySide6.QtWidgets import (
+    QFrame,
+    QHBoxLayout,
+    QLabel,
+    QMainWindow,
+    QMessageBox,
+    QPushButton,
+    QStackedWidget,
+    QVBoxLayout,
+    QWidget,
+)
+
+from runepilot.assets import ensure_brand_assets
+from runepilot.core.activity_logger import ActivityEntry, ActivityLogger
+from runepilot.core.automation_engine import AutomationEngine
+from runepilot.core.banking_manager import BankingManager
+from runepilot.core.combat_manager import CombatManager
+from runepilot.core.config_manager import ConfigManager
+from runepilot.core.dependency_manager import DependencyManager
+from runepilot.core.hotkey_manager import HotkeyManager
+from runepilot.core.input_controller import InputController
+from runepilot.core.inventory_manager import InventoryManager
+from runepilot.core.models import (
+    AppSettings,
+    ServerProfile,
+    SkillCategory,
+    TelemetrySnapshot,
+    TrainingConfig,
+)
+from runepilot.core.screen_recognition import ScreenRecognition
+from runepilot.core.server_profiles import ServerProfileManager
+from runepilot.core.training_queue import TrainingQueueManager
+from runepilot.core.update_manager import UpdateManager
+from runepilot.core.window_manager import WindowManager
+from runepilot.paths import AppPaths, cleanup_temp_files, resolve_app_paths
+from runepilot.simulator import SimulatedRSCEnvironment
+from runepilot.skills import SkillRegistry
+from runepilot.ui.pages.activity_logs_page import ActivityLogsPage
+from runepilot.ui.pages.calibration_wizard_page import CalibrationWizardPage
+from runepilot.ui.pages.dashboard import DashboardPage
+from runepilot.ui.pages.server_profiles_page import ServerProfilesPage
+from runepilot.ui.pages.settings_page import SettingsPage
+from runepilot.ui.pages.skill_category_page import SkillCategoryPage
+from runepilot.ui.pages.training_queue_page import TrainingQueuePage
+from runepilot.ui.pages.updates_page import UpdatesPage
+from runepilot.ui.theme import PALETTE, STYLESHEET
+from runepilot.ui.widgets import StatusBadge
+from runepilot.version import APP_TITLE, __version__
+
+
+class RunePilotMainWindow(QMainWindow):
+    """Native black-and-purple desktop window integrating all RunePilot subsystems."""
+
+    telemetry_signal = Signal(object)
+    activity_signal = Signal(object)
+
+    NAV_ITEMS = [
+        ("dashboard", "Dashboard"),
+        ("combat", "Combat"),
+        ("gathering", "Gathering"),
+        ("production", "Production"),
+        ("other", "Other Skills"),
+        ("queue", "Training Queue"),
+        ("profiles", "Server Profiles"),
+        ("calibration", "Calibration"),
+        ("logs", "Activity Logs"),
+        ("settings", "Settings"),
+        ("updates", "Updates"),
+    ]
+
+    def __init__(self, paths: AppPaths | None = None, parent: QWidget | None = None) -> None:
+        super().__init__(parent)
+        self.paths = paths or resolve_app_paths()
+        cleanup_temp_files(self.paths, max_age_hours=24.0)
+        self.brand_assets = ensure_brand_assets()
+
+        self.setWindowTitle(f"{APP_TITLE} v{__version__}")
+        self.resize(1340, 840)
+        self.setMinimumSize(1080, 700)
+        self.setStyleSheet(STYLESHEET)
+        if self.brand_assets["png"].exists():
+            self.setWindowIcon(QIcon(str(self.brand_assets["png"])))
+
+        # Core services
+        self.logger = ActivityLogger(self.paths.logs_dir)
+        self.config_manager = ConfigManager(self.paths)
+        self.settings: AppSettings = self.config_manager.load_settings()
+        self.profile_manager = ServerProfileManager(self.paths)
+        self.profiles = self.profile_manager.ensure_default_profiles()
+
+        self.simulator = SimulatedRSCEnvironment()
+        self.window_manager = WindowManager(self.simulator)
+        self.recognition = ScreenRecognition(self.simulator)
+        self.input_controller = InputController(
+            self.logger, self.simulator, test_mode=self.settings.test_mode_default
+        )
+        self.inventory_manager = InventoryManager(self.recognition, self.input_controller)
+        self.banking_manager = BankingManager(
+            self.recognition, self.input_controller, self.logger
+        )
+        self.combat_manager = CombatManager(
+            self.recognition, self.inventory_manager, self.input_controller, self.logger
+        )
+        self.skill_registry = SkillRegistry()
+        self.queue_manager = TrainingQueueManager(self.config_manager)
+        self.hotkey_manager = HotkeyManager(self.settings.hotkeys)
+        self.dependency_manager = DependencyManager()
+        self.engine = AutomationEngine(
+            logger=self.logger,
+            window_manager=self.window_manager,
+            recognition=self.recognition,
+            input_controller=self.input_controller,
+            inventory=self.inventory_manager,
+            banking=self.banking_manager,
+            combat=self.combat_manager,
+            skill_registry=self.skill_registry,
+            queue_manager=self.queue_manager,
+            simulator=self.simulator,
+        )
+        self.update_manager = UpdateManager(
+            paths=self.paths,
+            logger=self.logger,
+            dependency_manager=self.dependency_manager,
+            github_repo=self.settings.github_repo,
+            channel=self.settings.update_channel,
+            is_training_active_cb=self.engine.is_active,
+        )
+
+        self._active_profile: ServerProfile | None = None
+        self._last_selected_config: TrainingConfig = (
+            self.skill_registry.get("mining").default_config()  # type: ignore[union-attr]
+        )
+        self._shortcuts: list[QShortcut] = []
+
+        # Restore active server profile
+        if self.settings.active_server_profile_id:
+            self._active_profile = self.profile_manager.get_profile(
+                self.settings.active_server_profile_id
+            )
+        if self._active_profile is None and self.profiles:
+            self._active_profile = self.profiles[0]
+        self.engine.set_profile(self._active_profile)
+
+        # Build UI shell
+        self._build_layout()
+        self._wire_signals()
+        self._install_shortcuts()
+
+        # Subscribe thread-safe Qt signals
+        self.telemetry_signal.connect(self._on_telemetry)
+        self.activity_signal.connect(self._on_activity)
+        self.engine.subscribe_telemetry(lambda snap: self.telemetry_signal.emit(snap))
+        self.logger.subscribe(lambda entry: self.activity_signal.emit(entry))
+
+        # Periodic telemetry refresh timer
+        self._timer = QTimer(self)
+        self._timer.setInterval(1000)
+        self._timer.timeout.connect(lambda: self._on_telemetry(self.engine.get_telemetry()))
+        self._timer.start()
+
+        self.logger.info("System", f"RunePilot v{__version__} initialized (Test Mode: {self.input_controller.test_mode})")
+        self._on_telemetry(self.engine.get_telemetry())
+
+    def _build_layout(self) -> None:
+        central = QWidget()
+        self.setCentralWidget(central)
+        main_hbox = QHBoxLayout(central)
+        main_hbox.setContentsMargins(0, 0, 0, 0)
+        main_hbox.setSpacing(0)
+
+        # Left navigation sidebar
+        sidebar = QFrame()
+        sidebar.setObjectName("Sidebar")
+        sidebar.setFixedWidth(235)
+        side_layout = QVBoxLayout(sidebar)
+        side_layout.setContentsMargins(14, 16, 14, 14)
+        side_layout.setSpacing(6)
+
+        # Brand header
+        brand_row = QHBoxLayout()
+        logo_lbl = QLabel()
+        logo_lbl.setStyleSheet("background: transparent;")
+        if self.brand_assets["png"].exists():
+            pix = QPixmap(str(self.brand_assets["png"])).scaled(
+                36, 36, Qt.AspectRatioMode.KeepAspectRatio, Qt.TransformationMode.SmoothTransformation
+            )
+            logo_lbl.setPixmap(pix)
+        brand_text = QVBoxLayout()
+        brand_text.setSpacing(0)
+        name_lbl = QLabel("RunePilot")
+        name_lbl.setStyleSheet("font-size: 17px; font-weight: 800; color: #FFFFFF; background: transparent;")
+        sub_lbl = QLabel(f"RSC Client v{__version__}")
+        sub_lbl.setStyleSheet(f"font-size: 11px; color: {PALETTE['purple_secondary']}; background: transparent;")
+        brand_text.addWidget(name_lbl)
+        brand_text.addWidget(sub_lbl)
+        brand_row.addWidget(logo_lbl)
+        brand_row.addSpacing(8)
+        brand_row.addLayout(brand_text)
+        brand_row.addStretch()
+        side_layout.addLayout(brand_row)
+        side_layout.addSpacing(12)
+
+        self.nav_buttons: dict[str, QPushButton] = {}
+        for key, label in self.NAV_ITEMS:
+            btn = QPushButton(label)
+            btn.setObjectName("NavButton")
+            btn.setProperty("active", False)
+            btn.setCursor(Qt.CursorShape.PointingHandCursor)
+            btn.clicked.connect(lambda _checked=False, k=key: self.navigate_to(k))
+            self.nav_buttons[key] = btn
+            side_layout.addWidget(btn)
+
+        side_layout.addStretch()
+        self.sidebar_profile_lbl = QLabel("")
+        self.sidebar_profile_lbl.setWordWrap(True)
+        self.sidebar_profile_lbl.setStyleSheet(
+            f"font-size: 11px; color: {PALETTE['text_secondary']}; background: transparent; padding: 6px;"
+        )
+        side_layout.addWidget(self.sidebar_profile_lbl)
+        main_hbox.addWidget(sidebar)
+
+        # Right area: top bar + stacked pages
+        right_vbox = QVBoxLayout()
+        right_vbox.setContentsMargins(0, 0, 0, 0)
+        right_vbox.setSpacing(0)
+
+        topbar = QFrame()
+        topbar.setObjectName("TopBar")
+        topbar.setFixedHeight(52)
+        tb = QHBoxLayout(topbar)
+        tb.setContentsMargins(18, 0, 18, 0)
+        self.top_profile_badge = StatusBadge("No Profile", "warning")
+        self.top_mode_badge = StatusBadge("Test Mode", "purple")
+        self.top_emerg_btn = QPushButton("EMERGENCY STOP (F9)")
+        self.top_emerg_btn.setObjectName("DangerButton")
+        tb.addWidget(self.top_profile_badge)
+        tb.addSpacing(8)
+        tb.addWidget(self.top_mode_badge)
+        tb.addStretch()
+        tb.addWidget(self.top_emerg_btn)
+        right_vbox.addWidget(topbar)
+
+        self.stack = QStackedWidget()
+        self.dashboard_page = DashboardPage()
+        self.combat_page = SkillCategoryPage(
+            SkillCategory.COMBAT,
+            self.skill_registry,
+            self.config_manager,
+            self.get_active_profile,
+            self._start_skill_config,
+            self._add_to_queue,
+        )
+        self.gathering_page = SkillCategoryPage(
+            SkillCategory.GATHERING,
+            self.skill_registry,
+            self.config_manager,
+            self.get_active_profile,
+            self._start_skill_config,
+            self._add_to_queue,
+        )
+        self.production_page = SkillCategoryPage(
+            SkillCategory.PRODUCTION,
+            self.skill_registry,
+            self.config_manager,
+            self.get_active_profile,
+            self._start_skill_config,
+            self._add_to_queue,
+        )
+        self.other_page = SkillCategoryPage(
+            SkillCategory.OTHER,
+            self.skill_registry,
+            self.config_manager,
+            self.get_active_profile,
+            self._start_skill_config,
+            self._add_to_queue,
+        )
+        self.queue_page = TrainingQueuePage(self.queue_manager, self._start_queue)
+        self.profiles_page = ServerProfilesPage(
+            self.profile_manager, self._on_profile_activated
+        )
+        self.calibration_page = CalibrationWizardPage(
+            self.paths,
+            self.window_manager,
+            self.recognition,
+            self.profile_manager,
+            self.get_active_profile,
+            self._on_profile_activated,
+        )
+        self.logs_page = ActivityLogsPage(self.logger)
+        self.settings_page = SettingsPage(
+            self.paths,
+            self.settings,
+            self.config_manager,
+            self.hotkey_manager,
+            self.dependency_manager,
+            self._on_settings_saved,
+        )
+        self.updates_page = UpdatesPage(
+            self.settings,
+            self.config_manager,
+            self.update_manager,
+            self.engine.is_active,
+            self.close,
+        )
+
+        self.pages: dict[str, QWidget] = {
+            "dashboard": self.dashboard_page,
+            "combat": self.combat_page,
+            "gathering": self.gathering_page,
+            "production": self.production_page,
+            "other": self.other_page,
+            "queue": self.queue_page,
+            "profiles": self.profiles_page,
+            "calibration": self.calibration_page,
+            "logs": self.logs_page,
+            "settings": self.settings_page,
+            "updates": self.updates_page,
+        }
+        for key, _label in self.NAV_ITEMS:
+            self.stack.addWidget(self.pages[key])
+
+        right_vbox.addWidget(self.stack, stretch=1)
+        main_hbox.addLayout(right_vbox, stretch=1)
+
+        self._update_profile_indicators()
+        self.navigate_to("dashboard")
+
+    def _wire_signals(self) -> None:
+        self.dashboard_page.start_btn.clicked.connect(self._start_default_or_last)
+        self.dashboard_page.pause_btn.clicked.connect(self.engine.pause)
+        self.dashboard_page.resume_btn.clicked.connect(self.engine.resume)
+        self.dashboard_page.stop_btn.clicked.connect(lambda: self.engine.stop())
+        self.dashboard_page.emergency_btn.clicked.connect(
+            lambda: self.engine.emergency_stop()
+        )
+        self.top_emerg_btn.clicked.connect(lambda: self.engine.emergency_stop())
+
+        self.dashboard_page.test_mode_cb.toggled.connect(self._on_test_mode_toggled)
+        self.dashboard_page.simulator_cb.toggled.connect(self._on_simulator_toggled)
+
+        self.hotkey_manager.bind("start", self._start_default_or_last)
+        self.hotkey_manager.bind("pause_resume", self.engine.toggle_pause_resume)
+        self.hotkey_manager.bind("stop", self.engine.stop)
+        self.hotkey_manager.bind("emergency_stop", self.engine.emergency_stop)
+
+    def _install_shortcuts(self) -> None:
+        for sc in self._shortcuts:
+            sc.setParent(None)
+        self._shortcuts.clear()
+
+        hk = self.hotkey_manager.config
+        bindings = [
+            (hk.start, self._start_default_or_last),
+            (hk.pause_resume, self.engine.toggle_pause_resume),
+            (hk.stop, self.engine.stop),
+            (hk.emergency_stop, self.engine.emergency_stop),
+        ]
+        for seq, cb in bindings:
+            sc = QShortcut(QKeySequence(seq), self)
+            sc.activated.connect(cb)
+            self._shortcuts.append(sc)
+
+        self.dashboard_page.start_btn.setText(f"Start Training ({hk.start})")
+        self.dashboard_page.pause_btn.setText(f"Pause ({hk.pause_resume})")
+        self.dashboard_page.resume_btn.setText(f"Resume ({hk.pause_resume})")
+        self.dashboard_page.stop_btn.setText(f"Stop ({hk.stop})")
+        self.dashboard_page.emergency_btn.setText(f"EMERGENCY STOP ({hk.emergency_stop})")
+        self.top_emerg_btn.setText(f"EMERGENCY STOP ({hk.emergency_stop})")
+
+    def navigate_to(self, page_key: str) -> None:
+        if page_key not in self.pages:
+            return
+        self.stack.setCurrentWidget(self.pages[page_key])
+        for key, btn in self.nav_buttons.items():
+            btn.setProperty("active", key == page_key)
+            btn.style().unpolish(btn)
+            btn.style().polish(btn)
+        page = self.pages[page_key]
+        if hasattr(page, "refresh"):
+            page.refresh()  # type: ignore[operator]
+
+    def get_active_profile(self) -> ServerProfile | None:
+        return self._active_profile
+
+    def _on_profile_activated(self, profile: ServerProfile) -> None:
+        self._active_profile = profile
+        self.settings.active_server_profile_id = profile.profile_id
+        self.config_manager.save_settings(self.settings)
+        self.engine.set_profile(profile)
+        self._update_profile_indicators()
+        self.logger.info("Profile", f"Active server profile set to '{profile.name}'.")
+
+    def _update_profile_indicators(self) -> None:
+        if self._active_profile:
+            p = self._active_profile
+            status = p.calibration_status().value
+            tone = "success" if status in ("Calibrated", "Simulated (Verified)") else "warning"
+            self.top_profile_badge.set_status(f"Server: {p.name}", tone)
+            self.sidebar_profile_lbl.setText(f"Active Server:\n{p.name}\n({status})")
+        else:
+            self.top_profile_badge.set_status("No Server Profile", "error")
+            self.sidebar_profile_lbl.setText("Active Server:\nNone Selected")
+
+        if self.input_controller.test_mode:
+            self.top_mode_badge.set_status("Test Mode (Preview Only)", "purple")
+        elif self.window_manager.is_simulated:
+            self.top_mode_badge.set_status("Simulated RSC Client", "success")
+        else:
+            self.top_mode_badge.set_status("Live Input Mode", "warning")
+
+    def _on_test_mode_toggled(self, enabled: bool) -> None:
+        self.engine.set_test_mode(enabled)
+        self._update_profile_indicators()
+
+    def _on_simulator_toggled(self, enabled: bool) -> None:
+        self.window_manager.set_simulator(self.simulator, enabled)
+        self.recognition.set_simulator(self.simulator, enabled)
+        self.input_controller.set_simulator(self.simulator, enabled)
+        if enabled:
+            sim_prof = self.simulator.build_calibrated_profile(
+                self.paths.calibration_images_dir
+            )
+            self.profile_manager.save_profile(sim_prof)
+            self.profiles_page.refresh(select_id=sim_prof.profile_id)
+            self._on_profile_activated(sim_prof)
+            self.logger.success(
+                "Simulator",
+                "Enabled built-in Simulated RSC Environment with calibrated test templates.",
+            )
+        else:
+            self.logger.info("Simulator", "Switched back to live OS window mode.")
+        self._update_profile_indicators()
+        self._on_telemetry(self.engine.get_telemetry())
+
+    def _start_skill_config(self, config: TrainingConfig) -> None:
+        self._last_selected_config = config
+        ok, msg = self.engine.start_training(config, self._active_profile)
+        if not ok:
+            QMessageBox.warning(self, "Cannot Start Training", msg)
+            return
+        self.navigate_to("dashboard")
+
+    def _start_default_or_last(self) -> None:
+        if self.queue_manager.items:
+            self._start_queue()
+            return
+        self._start_skill_config(self._last_selected_config)
+
+    def _add_to_queue(self, config: TrainingConfig) -> None:
+        self.queue_manager.add_task(config)
+        self.queue_page.refresh()
+
+    def _start_queue(self) -> None:
+        ok, msg = self.engine.start_queue(self._active_profile)
+        if not ok:
+            QMessageBox.warning(self, "Training Queue", msg)
+            return
+        self.navigate_to("dashboard")
+
+    def _on_settings_saved(self, settings: AppSettings) -> None:
+        self.settings = settings
+        self._install_shortcuts()
+
+    def _on_telemetry(self, snap: TelemetrySnapshot) -> None:
+        self.dashboard_page.update_telemetry(snap)
+
+    def _on_activity(self, entry: ActivityEntry) -> None:
+        self.dashboard_page.append_activity(entry)
+        self.logs_page.append_entry(entry)
+
+    def closeEvent(self, event) -> None:  # type: ignore[override]
+        self._timer.stop()
+        if self.engine.is_active():
+            self.engine.stop("Application closing")
+        self.logger.close()
+        super().closeEvent(event)

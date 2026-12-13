@@ -1,0 +1,23 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 256 256" width="256" height="256">
+  <defs>
+    <linearGradient id="bgGrad" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#211B2E"/>
+      <stop offset="100%" stop-color="#101014"/>
+    </linearGradient>
+    <linearGradient id="runeGrad" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#A855F7"/>
+      <stop offset="100%" stop-color="#7C3AED"/>
+    </linearGradient>
+    <linearGradient id="edgeGrad" x1="0%" y1="0%" x2="0%" y2="100%">
+      <stop offset="0%" stop-color="#C084FC"/>
+      <stop offset="100%" stop-color="#6D28D9"/>
+    </linearGradient>
+  </defs>
+  <rect x="12" y="12" width="232" height="232" rx="44" fill="url(#bgGrad)" stroke="url(#edgeGrad)" stroke-width="6"/>
+  <polygon points="128,38 206,83 206,173 128,218 50,173 50,83" fill="#181820" stroke="#7C3AED" stroke-width="4"/>
+  <polygon points="128,56 188,91 188,165 128,200 68,165 68,91" fill="none" stroke="#A855F7" stroke-opacity="0.35" stroke-width="2"/>
+  <path d="M96 78 L138 78 C162 78 174 91 174 111 C174 127 164 139 147 143 L178 182 L148 182 L122 146 L116 146 L116 182 L96 182 Z M116 97 L116 127 L136 127 C147 127 154 121 154 112 C154 103 147 97 136 97 Z" fill="url(#runeGrad)"/>
+  <circle cx="128" cy="56" r="5" fill="#22C55E"/>
+  <circle cx="188" cy="165" r="4" fill="#A855F7"/>
+  <circle cx="68" cy="165" r="4" fill="#A855F7"/>
+</svg>

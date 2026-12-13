@@ -1,0 +1,71 @@
+; RunePilot Inno Setup Script — compiles the single downloadable RunePilotSetup.exe
+; Supports Windows 10 & Windows 11 64-bit, offline-first bundled runtime, no admin required,
+; Start Menu & Desktop shortcuts, Windows Apps & Features registration, proper uninstaller,
+; and preserves %APPDATA%\RunePilot user data on upgrade or reinstall.
+
+#ifndef AppVersion
+  #define AppVersion "1.0.0"
+#endif
+
+#define AppName "RunePilot"
+#define AppPublisher "RunePilot Project"
+#define AppExeName "RunePilot.exe"
+#define AppId "{{B9B2C52E-4C4E-4F31-9B18-8E3B9A4A77D1}"
+
+[Setup]
+AppId={#AppId}
+AppName={#AppName}
+AppVersion={#AppVersion}
+AppPublisher={#AppPublisher}
+DefaultDirName={localappdata}\Programs\{#AppName}
+DefaultGroupName={#AppName}
+DisableProgramGroupPage=yes
+PrivilegesRequired=lowest
+PrivilegesRequiredOverridesAllowed=dialog
+ArchitecturesAllowed=x64compatible
+ArchitecturesInstallIn64BitMode=x64compatible
+OutputDir=..\dist\installer
+OutputBaseFilename=RunePilotSetup
+SetupIconFile=..\runepilot\assets\runepilot.ico
+UninstallDisplayIcon={app}\{#AppExeName}
+Compression=lzma2/ultra64
+SolidCompression=yes
+WizardStyle=modern
+CloseApplications=yes
+RestartApplications=yes
+DisableDirPage=no
+ShowLanguageDialog=no
+
+[Languages]
+Name: "english"; MessagesFile: "compiler:Default.isl"
+
+[Tasks]
+Name: "desktopicon"; Description: "Create a &desktop shortcut"; GroupDescription: "Additional shortcuts:"
+
+[Files]
+; Bundle the complete PyInstaller output (Python runtime, PySide6, OpenCV, RunePilot.exe, RunePilotUpdater.exe)
+Source: "..\dist\RunePilot\*"; DestDir: "{app}"; Flags: ignoreversion recursesubdirs createallsubdirs
+
+[Dirs]
+; Ensure user data directories exist separately from installation files
+Name: "{userappdata}\{#AppName}"
+Name: "{userappdata}\{#AppName}\server_profiles"
+Name: "{userappdata}\{#AppName}\training_profiles"
+Name: "{userappdata}\{#AppName}\calibration_images"
+Name: "{localappdata}\{#AppName}\logs"
+Name: "{localappdata}\{#AppName}\updates"
+Name: "{localappdata}\{#AppName}\backups"
+Name: "{localappdata}\{#AppName}\temp"
+
+[Icons]
+Name: "{group}\{#AppName}"; Filename: "{app}\{#AppExeName}"
+Name: "{group}\Uninstall {#AppName}"; Filename: "{uninstallexe}"
+Name: "{autodesktop}\{#AppName}"; Filename: "{app}\{#AppExeName}"; Tasks: desktopicon
+
+[Run]
+Filename: "{app}\{#AppExeName}"; Description: "Launch {#AppName} now"; Flags: nowait postinstall skipifsilent
+
+[UninstallDelete]
+; Clean temporary files only — preserve user settings & profiles unless user removes them manually
+Type: filesandordirs; Name: "{localappdata}\{#AppName}\temp"
+Type: filesandordirs; Name: "{localappdata}\{#AppName}\updates"

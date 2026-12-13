@@ -1,0 +1,44 @@
+"""Offscreen PySide6 UI verification tests for RunePilotMainWindow and all 11 pages."""
+
+from __future__ import annotations
+
+import os
+from pathlib import Path
+
+os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
+
+from PySide6.QtWidgets import QApplication
+
+from runepilot.ui.main_window import RunePilotMainWindow
+
+
+def test_main_window_renders_all_11_pages_and_simulator(app_paths, tmp_path: Path) -> None:
+    app = QApplication.instance() or QApplication([])
+    win = RunePilotMainWindow(paths=app_paths)
+    win.show()
+    app.processEvents()
+
+    # Verify all 11 left-hand navigation pages exist and render cleanly
+    assert len(win.nav_buttons) == 11
+    for key in win.nav_buttons:
+        win.navigate_to(key)
+        app.processEvents()
+        assert win.stack.currentWidget() is win.pages[key]
+
+    # Verify honest unavailable statistics before simulator/calibration
+    win.navigate_to("dashboard")
+    app.processEvents()
+    assert win.dashboard_page.card_xp.value_label.text() == "Unavailable"
+
+    # Toggle Simulated RSC Environment and confirm window connects cleanly
+    win.dashboard_page.simulator_cb.setChecked(True)
+    app.processEvents()
+    assert win.window_manager.is_simulated is True
+    assert win.engine.get_telemetry().game_connected is True
+
+    # Render an offscreen screenshot to verify layout
+    shot_path = tmp_path / "dashboard_preview.png"
+    win.grab().save(str(shot_path))
+    assert shot_path.exists() and shot_path.stat().st_size > 5000
+
+    win.close()
