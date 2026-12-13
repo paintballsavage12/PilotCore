@@ -41,4 +41,19 @@ def test_main_window_renders_all_11_pages_and_simulator(app_paths, tmp_path: Pat
     win.grab().save(str(shot_path))
     assert shot_path.exists() and shot_path.stat().st_size > 5000
 
+    # Verify visual region picker dialog instantiates cleanly on a simulated frame
+    from runepilot.ui.region_picker import VisualCalibrationPickerDialog
+
+    frame = win.simulator.render_frame()
+    dlg = VisualCalibrationPickerDialog(
+        title="Select Inventory",
+        instruction="Drag a box",
+        frame_bgr=frame,
+        mode="rect",
+    )
+    dlg.show()
+    app.processEvents()
+    assert dlg.confirm_btn.isEnabled() is False
+    dlg.close()
+
     win.close()

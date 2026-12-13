@@ -1,12 +1,12 @@
-"""Server Calibration Wizard page: window selection, region setup, template capture, and accuracy tests."""
+"""Server Calibration Wizard page: window selection, one-click visual region/point pickers, template capture, and accuracy tests."""
 
 from __future__ import annotations
 
-from pathlib import Path
 from typing import Callable
 
 from PySide6.QtWidgets import (
     QComboBox,
+    QDialog,
     QFormLayout,
     QHBoxLayout,
     QHeaderView,
@@ -27,11 +27,12 @@ from runepilot.core.screen_recognition import ScreenRecognition
 from runepilot.core.server_profiles import ServerProfileManager
 from runepilot.core.window_manager import WindowManager
 from runepilot.paths import AppPaths
+from runepilot.ui.region_picker import VisualCalibrationPickerDialog
 from runepilot.ui.widgets import Card, make_page_header
 
 
 class CalibrationWizardPage(QWidget):
-    """Universal calibration wizard for adapting RunePilot to any RSC private server."""
+    """Universal calibration wizard with interactive one-click visual region & point selection."""
 
     def __init__(
         self,
@@ -63,7 +64,7 @@ class CalibrationWizardPage(QWidget):
         layout.addWidget(
             make_page_header(
                 "Server Calibration Wizard",
-                "Select your game window, define UI boundaries, capture resource/NPC templates, configure interaction spots, and test recognition accuracy before training.",
+                "Attach your game window, click 'Select on Screen' to visually drag each UI boundary or template, pick interaction spots, and test recognition accuracy before training.",
             )
         )
 
@@ -84,21 +85,44 @@ class CalibrationWizardPage(QWidget):
         s1.addLayout(w_row)
         layout.addWidget(step1)
 
-        # Step 2: Core UI Boundaries (Inventory, Health, Bank, Skill Interface)
+        # Step 2: Core UI Boundaries (with one-click visual picker buttons)
         step2 = Card()
         s2 = QVBoxLayout(step2)
         s2.setContentsMargins(16, 14, 16, 14)
-        s2.addWidget(self._section_label("2. INTERFACE BOUNDARIES (WINDOW-RELATIVE X, Y, W, H)"))
+        s2.addWidget(
+            self._section_label("2. INTERFACE BOUNDARIES (CLICK 'SELECT ON SCREEN' OR ENTER X, Y, W, H)")
+        )
         region_form = QFormLayout()
+        region_form.setSpacing(8)
+
         self.inv_edit = QLineEdit("560, 200, 220, 264")
         self.hp_edit = QLineEdit("560, 24, 200, 22")
         self.bank_edit = QLineEdit("70, 55, 450, 310")
         self.skill_edit = QLineEdit("560, 70, 220, 110")
-        region_form.addRow("Inventory Boundaries (5x6 grid):", self.inv_edit)
-        region_form.addRow("Health Indicator Region:", self.hp_edit)
-        region_form.addRow("Bank Interface Region:", self.bank_edit)
-        region_form.addRow("Skill Interface Region:", self.skill_edit)
+
+        self.pick_inv_btn = QPushButton("Select on Screen")
+        self.pick_hp_btn = QPushButton("Select on Screen")
+        self.pick_bank_btn = QPushButton("Select on Screen")
+        self.pick_skill_btn = QPushButton("Select on Screen")
+
+        region_form.addRow(
+            "Inventory Boundaries (5x6 grid):",
+            self._with_button(self.inv_edit, self.pick_inv_btn),
+        )
+        region_form.addRow(
+            "Health Indicator Region:",
+            self._with_button(self.hp_edit, self.pick_hp_btn),
+        )
+        region_form.addRow(
+            "Bank Interface Region:",
+            self._with_button(self.bank_edit, self.pick_bank_btn),
+        )
+        region_form.addRow(
+            "Skill Interface Region:",
+            self._with_button(self.skill_edit, self.pick_skill_btn),
+        )
         s2.addLayout(region_form)
+
         self.save_regions_btn = QPushButton("Save Region Boundaries to Active Profile")
         self.save_regions_btn.setObjectName("PrimaryButton")
         s2.addWidget(self.save_regions_btn)
@@ -115,11 +139,13 @@ class CalibrationWizardPage(QWidget):
         self.tpl_cat_combo = QComboBox()
         self.tpl_cat_combo.addItems(["resource", "npc", "item", "bank", "skill", "ui_unexpected", "death"])
         self.tpl_rect_edit = QLineEdit("90, 110, 44, 44")
+        self.pick_tpl_btn = QPushButton("Select on Screen")
         self.capture_tpl_btn = QPushButton("Capture From Game Window")
         self.capture_tpl_btn.setObjectName("PrimaryButton")
-        tpl_row.addWidget(self.tpl_name_edit)
+        tpl_row.addWidget(self.tpl_name_edit, stretch=2)
         tpl_row.addWidget(self.tpl_cat_combo)
-        tpl_row.addWidget(self.tpl_rect_edit)
+        tpl_row.addWidget(self.tpl_rect_edit, stretch=1)
+        tpl_row.addWidget(self.pick_tpl_btn)
         tpl_row.addWidget(self.capture_tpl_btn)
         s3.addLayout(tpl_row)
         layout.addWidget(step3)
@@ -136,12 +162,15 @@ class CalibrationWizardPage(QWidget):
         self.pt_x_spin.setRange(0, 4000)
         self.pt_y_spin = QSpinBox()
         self.pt_y_spin.setRange(0, 4000)
+        self.pick_pt_btn = QPushButton("Pick Point")
         self.add_pt_btn = QPushButton("Save Interaction Point")
-        pt_row.addWidget(self.pt_name_edit)
+        self.add_pt_btn.setObjectName("PrimaryButton")
+        pt_row.addWidget(self.pt_name_edit, stretch=1)
         pt_row.addWidget(QLabel("X:"))
         pt_row.addWidget(self.pt_x_spin)
         pt_row.addWidget(QLabel("Y:"))
         pt_row.addWidget(self.pt_y_spin)
+        pt_row.addWidget(self.pick_pt_btn)
         pt_row.addWidget(self.add_pt_btn)
         s4.addLayout(pt_row)
         layout.addWidget(step4)
@@ -169,12 +198,51 @@ class CalibrationWizardPage(QWidget):
         scroll.setWidget(host)
         outer.addWidget(scroll)
 
+        # Wire signals
         self.refresh_win_btn.clicked.connect(self.refresh_windows)
         self.select_win_btn.clicked.connect(self._attach_selected_window)
         self.save_regions_btn.clicked.connect(self._save_regions)
         self.capture_tpl_btn.clicked.connect(self._capture_template)
         self.add_pt_btn.clicked.connect(self._save_interaction_point)
         self.test_rec_btn.clicked.connect(self._run_accuracy_test)
+
+        # Visual picker buttons
+        self.pick_inv_btn.clicked.connect(
+            lambda: self._pick_region_into(
+                self.inv_edit,
+                "Select Inventory Boundaries",
+                "Click and drag a box around your entire 30-slot RSC inventory grid.",
+            )
+        )
+        self.pick_hp_btn.clicked.connect(
+            lambda: self._pick_region_into(
+                self.hp_edit,
+                "Select Health Indicator Region",
+                "Click and drag a box tightly around your character's health bar.",
+            )
+        )
+        self.pick_bank_btn.clicked.connect(
+            lambda: self._pick_region_into(
+                self.bank_edit,
+                "Select Bank Interface Region",
+                "Open your bank in-game, click 'Refresh Capture' if needed, then drag a box around the bank window.",
+            )
+        )
+        self.pick_skill_btn.clicked.connect(
+            lambda: self._pick_region_into(
+                self.skill_edit,
+                "Select Skill Interface Region",
+                "Click and drag a box around your RSC skill/stats panel.",
+            )
+        )
+        self.pick_tpl_btn.clicked.connect(
+            lambda: self._pick_region_into(
+                self.tpl_rect_edit,
+                "Select Resource / NPC / Item Template",
+                "Click and drag a tight box around the ore rock, tree, fishing spot, NPC, or inventory item to capture.",
+            )
+        )
+        self.pick_pt_btn.clicked.connect(self._pick_interaction_point)
 
         self.refresh()
 
@@ -183,6 +251,17 @@ class CalibrationWizardPage(QWidget):
         lbl = QLabel(text)
         lbl.setObjectName("CardTitle")
         return lbl
+
+    @staticmethod
+    def _with_button(line_edit: QLineEdit, button: QPushButton) -> QWidget:
+        row = QWidget()
+        row.setStyleSheet("background: transparent;")
+        hb = QHBoxLayout(row)
+        hb.setContentsMargins(0, 0, 0, 0)
+        hb.setSpacing(8)
+        hb.addWidget(line_edit, stretch=1)
+        hb.addWidget(button)
+        return row
 
     @staticmethod
     def _parse_rect(text: str) -> Rect | None:
@@ -195,14 +274,77 @@ class CalibrationWizardPage(QWidget):
         except ValueError:
             return None
 
+    def _capture_active_frame(self):
+        win = self._window_manager.get_active_window()
+        if win is None:
+            handle = self.window_combo.currentData()
+            if handle is not None:
+                self._window_manager.select_window(int(handle))
+                win = self._window_manager.get_active_window()
+        if win is None:
+            return None
+        return self._recognition.capture_window(win)
+
+    def _pick_region_into(
+        self, target_edit: QLineEdit, title: str, instruction: str
+    ) -> None:
+        frame = self._capture_active_frame()
+        if frame is None:
+            QMessageBox.warning(
+                self,
+                "No Game Window Captured",
+                "Attach your game window in Step 1 first (or enable the Simulated RSC Environment on the Dashboard).",
+            )
+            return
+
+        dlg = VisualCalibrationPickerDialog(
+            title=title,
+            instruction=instruction,
+            frame_bgr=frame,
+            mode="rect",
+            recapture_cb=self._capture_active_frame,
+            parent=self,
+        )
+        if dlg.exec() == QDialog.DialogCode.Accepted and dlg.selected_rect is not None:
+            r = dlg.selected_rect
+            target_edit.setText(f"{r.x}, {r.y}, {r.width}, {r.height}")
+
+    def _pick_interaction_point(self) -> None:
+        frame = self._capture_active_frame()
+        if frame is None:
+            QMessageBox.warning(
+                self,
+                "No Game Window Captured",
+                "Attach your game window in Step 1 first (or enable the Simulated RSC Environment on the Dashboard).",
+            )
+            return
+
+        dlg = VisualCalibrationPickerDialog(
+            title="Pick Interaction Point",
+            instruction="Click directly on the bank booth, Deposit-All button, or interaction spot in the captured game window.",
+            frame_bgr=frame,
+            mode="point",
+            recapture_cb=self._capture_active_frame,
+            parent=self,
+        )
+        if dlg.exec() == QDialog.DialogCode.Accepted and dlg.selected_point is not None:
+            px, py = dlg.selected_point
+            self.pt_x_spin.setValue(px)
+            self.pt_y_spin.setValue(py)
+
     def refresh_windows(self) -> None:
         self.window_combo.clear()
         for win in self._window_manager.list_windows():
+            # Skip RunePilot's own window so users don't accidentally attach to itself
+            if not win.is_simulated and win.title.startswith("RunePilot"):
+                continue
             self.window_combo.addItem(
                 f"{win.title} ({win.bounds.width}x{win.bounds.height})", win.handle
             )
         if self.window_combo.count() == 0:
-            self.window_combo.addItem("No game windows detected (enable Simulator or launch RSC client)", None)
+            self.window_combo.addItem(
+                "No game windows detected (launch your RSC client or enable Simulator)", None
+            )
 
     def refresh(self) -> None:
         self.refresh_windows()
