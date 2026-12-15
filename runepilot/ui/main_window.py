@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import os
 from pathlib import Path
 
 from PySide6.QtCore import Qt, QTimer, Signal
@@ -52,6 +53,7 @@ from runepilot.ui.pages.skill_category_page import SkillCategoryPage
 from runepilot.ui.pages.training_queue_page import TrainingQueuePage
 from runepilot.ui.pages.updates_page import UpdatesPage
 from runepilot.ui.theme import PALETTE, STYLESHEET
+from runepilot.ui.tutorial_dialog import TutorialDialog
 from runepilot.ui.widgets import StatusBadge
 from runepilot.version import APP_TITLE, __version__
 
@@ -169,6 +171,13 @@ class RunePilotMainWindow(QMainWindow):
         self.logger.info("System", f"RunePilot v{__version__} initialized (Test Mode: {self.input_controller.test_mode})")
         self._on_telemetry(self.engine.get_telemetry())
 
+        # Automatically open the interactive tutorial on first launch (unless skipped or headless test)
+        if (
+            not self.settings.tutorial_completed
+            and os.environ.get("QT_QPA_PLATFORM", "").lower() != "offscreen"
+        ):
+            QTimer.singleShot(300, self.show_tutorial)
+
     def _build_layout(self) -> None:
         central = QWidget()
         self.setCentralWidget(central)
@@ -239,12 +248,16 @@ class RunePilotMainWindow(QMainWindow):
         tb.setContentsMargins(18, 0, 18, 0)
         self.top_profile_badge = StatusBadge("No Profile", "warning")
         self.top_mode_badge = StatusBadge("Test Mode", "purple")
+        self.top_tutorial_btn = QPushButton("Tutorial")
+        self.top_tutorial_btn.setToolTip("Open the interactive RunePilot walkthrough")
         self.top_emerg_btn = QPushButton("EMERGENCY STOP (F9)")
         self.top_emerg_btn.setObjectName("DangerButton")
         tb.addWidget(self.top_profile_badge)
         tb.addSpacing(8)
         tb.addWidget(self.top_mode_badge)
         tb.addStretch()
+        tb.addWidget(self.top_tutorial_btn)
+        tb.addSpacing(6)
         tb.addWidget(self.top_emerg_btn)
         right_vbox.addWidget(topbar)
 
@@ -302,6 +315,7 @@ class RunePilotMainWindow(QMainWindow):
             self.hotkey_manager,
             self.dependency_manager,
             self._on_settings_saved,
+            on_replay_tutorial=self.show_tutorial,
         )
         self.updates_page = UpdatesPage(
             self.settings,
@@ -341,6 +355,7 @@ class RunePilotMainWindow(QMainWindow):
         self.dashboard_page.emergency_btn.clicked.connect(
             lambda: self.engine.emergency_stop()
         )
+        self.top_tutorial_btn.clicked.connect(self.show_tutorial)
         self.top_emerg_btn.clicked.connect(lambda: self.engine.emergency_stop())
 
         self.dashboard_page.test_mode_cb.toggled.connect(self._on_test_mode_toggled)
@@ -464,6 +479,18 @@ class RunePilotMainWindow(QMainWindow):
             QMessageBox.warning(self, "Training Queue", msg)
             return
         self.navigate_to("dashboard")
+
+    def show_tutorial(self) -> None:
+        """Open the interactive getting-started tutorial dialog."""
+        dlg = TutorialDialog(
+            navigate_cb=self.navigate_to,
+            dont_show_default=True,
+            parent=self,
+        )
+        dlg.exec()
+        if dlg.skipped or dlg.completed or dlg.should_suppress_startup:
+            self.settings.tutorial_completed = dlg.should_suppress_startup or dlg.skipped
+            self.config_manager.save_settings(self.settings)
 
     def _on_settings_saved(self, settings: AppSettings) -> None:
         self.settings = settings

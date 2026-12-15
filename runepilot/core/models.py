@@ -400,6 +400,7 @@ class AppSettings:
     auto_clean_temp_hours: int = 24
     confirm_destructive_actions: bool = True
     min_recognition_confidence: float = 0.78
+    tutorial_completed: bool = False
 
     def to_dict(self) -> dict[str, Any]:
         return {
@@ -416,6 +417,7 @@ class AppSettings:
             "auto_clean_temp_hours": self.auto_clean_temp_hours,
             "confirm_destructive_actions": self.confirm_destructive_actions,
             "min_recognition_confidence": self.min_recognition_confidence,
+            "tutorial_completed": self.tutorial_completed,
         }
 
     @classmethod
@@ -442,6 +444,7 @@ class AppSettings:
             min_recognition_confidence=float(
                 data.get("min_recognition_confidence", 0.78)
             ),
+            tutorial_completed=bool(data.get("tutorial_completed", False)),
         )
 
 

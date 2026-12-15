@@ -56,4 +56,21 @@ def test_main_window_renders_all_11_pages_and_simulator(app_paths, tmp_path: Pat
     assert dlg.confirm_btn.isEnabled() is False
     dlg.close()
 
+    # Verify interactive TutorialDialog navigation and Skip Tutorial behavior
+    from runepilot.ui.tutorial_dialog import TUTORIAL_STEPS, TutorialDialog
+
+    tut = TutorialDialog(navigate_cb=win.navigate_to, parent=win)
+    tut.show()
+    app.processEvents()
+    assert tut.step_index == 0
+    assert tut.back_btn.isEnabled() is False
+    tut.next_btn.click()
+    app.processEvents()
+    assert tut.step_index == 1
+    assert win.stack.currentWidget() is win.pages[TUTORIAL_STEPS[1].target_page]
+    tut.skip_top_btn.click()
+    app.processEvents()
+    assert tut.skipped is True
+    assert tut.should_suppress_startup is True
+
     win.close()

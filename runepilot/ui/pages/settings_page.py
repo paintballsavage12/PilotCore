@@ -40,6 +40,7 @@ class SettingsPage(QWidget):
         hotkey_manager: HotkeyManager,
         dependency_manager: DependencyManager,
         on_settings_saved: Callable[[AppSettings], None],
+        on_replay_tutorial: Callable[[], None] | None = None,
         parent: QWidget | None = None,
     ) -> None:
         super().__init__(parent)
@@ -49,6 +50,7 @@ class SettingsPage(QWidget):
         self._hotkey_manager = hotkey_manager
         self._deps = dependency_manager
         self._on_saved = on_settings_saved
+        self._on_replay_tutorial = on_replay_tutorial
 
         outer = QVBoxLayout(self)
         outer.setContentsMargins(0, 0, 0, 0)
@@ -124,8 +126,10 @@ class SettingsPage(QWidget):
         self.save_btn = QPushButton("Save Settings")
         self.save_btn.setObjectName("PrimaryButton")
         self.clean_temp_btn = QPushButton("Clean Temporary Files Now")
+        self.replay_tutorial_btn = QPushButton("Replay Interactive Tutorial")
         btn_row.addWidget(self.save_btn)
         btn_row.addWidget(self.clean_temp_btn)
+        btn_row.addWidget(self.replay_tutorial_btn)
         btn_row.addStretch()
         safe_layout.addLayout(btn_row)
         layout.addWidget(safe_card)
@@ -151,6 +155,10 @@ class SettingsPage(QWidget):
 
         self.save_btn.clicked.connect(self._save)
         self.clean_temp_btn.clicked.connect(self._clean_temp)
+        if self._on_replay_tutorial is not None:
+            self.replay_tutorial_btn.clicked.connect(self._on_replay_tutorial)
+        else:
+            self.replay_tutorial_btn.setVisible(False)
         self._populate_dependencies()
 
     def _populate_dependencies(self) -> None:
