@@ -3,7 +3,7 @@
 APP_NAME = "RunePilot"
 APP_TITLE = "Pilot Core – RustPilot & RunePilot"
 APP_PUBLISHER = "Pilot Core Project"
-__version__ = "1.3.1"
+__version__ = "1.3.2"
 
 # Official GitHub repository for releases and in-app updates.
 DEFAULT_GITHUB_REPO = "paintballsavage12/runepilot"
