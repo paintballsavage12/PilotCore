@@ -37,6 +37,7 @@ from runepilot.core.models import (
     TrainingConfig,
 )
 from runepilot.core.screen_recognition import ScreenRecognition
+from runepilot.core.rustpilot_manager import RustPilotManager
 from runepilot.core.server_profiles import ServerProfileManager
 from runepilot.core.training_queue import TrainingQueueManager
 from runepilot.core.update_manager import UpdateManager
@@ -52,6 +53,7 @@ from runepilot.ui.pages.settings_page import SettingsPage
 from runepilot.ui.pages.skill_category_page import SkillCategoryPage
 from runepilot.ui.pages.training_queue_page import TrainingQueuePage
 from runepilot.ui.pages.updates_page import UpdatesPage
+from runepilot.ui.pilot_core_hub import PilotCoreHubPage
 from runepilot.ui.theme import PALETTE, STYLESHEET
 from runepilot.ui.tutorial_dialog import TutorialDialog
 from runepilot.ui.widgets import StatusBadge
@@ -115,6 +117,7 @@ class RunePilotMainWindow(QMainWindow):
         self.queue_manager = TrainingQueueManager(self.config_manager)
         self.hotkey_manager = HotkeyManager(self.settings.hotkeys)
         self.dependency_manager = DependencyManager()
+        self.rustpilot_manager = RustPilotManager(self.paths)
         self.engine = AutomationEngine(
             logger=self.logger,
             window_manager=self.window_manager,
@@ -165,23 +168,35 @@ class RunePilotMainWindow(QMainWindow):
         # Periodic telemetry refresh timer
         self._timer = QTimer(self)
         self._timer.setInterval(1000)
-        self._timer.timeout.connect(lambda: self._on_telemetry(self.engine.get_telemetry()))
+        self._timer.timeout.connect(self._on_tick)
         self._timer.start()
 
-        self.logger.info("System", f"RunePilot v{__version__} initialized (Test Mode: {self.input_controller.test_mode})")
+        self._tutorial_prompted = False
+        self.logger.info("System", f"Pilot Core v{__version__} initialized (Test Mode: {self.input_controller.test_mode})")
         self._on_telemetry(self.engine.get_telemetry())
 
-        # Automatically open the interactive tutorial on first launch (unless skipped or headless test)
-        if (
-            not self.settings.tutorial_completed
-            and os.environ.get("QT_QPA_PLATFORM", "").lower() != "offscreen"
-        ):
-            QTimer.singleShot(300, self.show_tutorial)
+    def _on_tick(self) -> None:
+        self._on_telemetry(self.engine.get_telemetry())
+        if self.root_stack.currentWidget() is self.hub_page:
+            self.hub_page.refresh_status()
 
     def _build_layout(self) -> None:
-        central = QWidget()
-        self.setCentralWidget(central)
-        main_hbox = QHBoxLayout(central)
+        self.root_stack = QStackedWidget()
+        self.setCentralWidget(self.root_stack)
+
+        # View 0: Pilot Core Main Menu
+        self.hub_page = PilotCoreHubPage(
+            rustpilot_manager=self.rustpilot_manager,
+            on_launch_runepilot=self.open_runepilot,
+            on_open_settings=lambda: self.navigate_to("settings"),
+            on_check_updates=self._open_updates_from_hub,
+            on_open_tutorial=self.show_tutorial,
+        )
+        self.root_stack.addWidget(self.hub_page)
+
+        # View 1: RunePilot Workspace
+        workspace = QWidget()
+        main_hbox = QHBoxLayout(workspace)
         main_hbox.setContentsMargins(0, 0, 0, 0)
         main_hbox.setSpacing(0)
 
@@ -246,12 +261,16 @@ class RunePilotMainWindow(QMainWindow):
         topbar.setFixedHeight(52)
         tb = QHBoxLayout(topbar)
         tb.setContentsMargins(18, 0, 18, 0)
+        self.back_to_hub_btn = QPushButton("← Pilot Core")
+        self.back_to_hub_btn.setToolTip("Return to the Pilot Core main menu to switch between RustPilot and RunePilot")
         self.top_profile_badge = StatusBadge("No Profile", "warning")
         self.top_mode_badge = StatusBadge("Test Mode", "purple")
         self.top_tutorial_btn = QPushButton("Tutorial")
         self.top_tutorial_btn.setToolTip("Open the interactive RunePilot walkthrough")
         self.top_emerg_btn = QPushButton("EMERGENCY STOP (F9)")
         self.top_emerg_btn.setObjectName("DangerButton")
+        tb.addWidget(self.back_to_hub_btn)
+        tb.addSpacing(10)
         tb.addWidget(self.top_profile_badge)
         tb.addSpacing(8)
         tb.addWidget(self.top_mode_badge)
@@ -344,8 +363,13 @@ class RunePilotMainWindow(QMainWindow):
         right_vbox.addWidget(self.stack, stretch=1)
         main_hbox.addLayout(right_vbox, stretch=1)
 
+        self.runepilot_workspace = workspace
+        self.root_stack.addWidget(self.runepilot_workspace)
+
         self._update_profile_indicators()
-        self.navigate_to("dashboard")
+        # Start on the Pilot Core main menu (default RunePilot page stays ready on Dashboard)
+        self.stack.setCurrentWidget(self.dashboard_page)
+        self.show_hub()
 
     def _wire_signals(self) -> None:
         self.dashboard_page.start_btn.clicked.connect(self._start_default_or_last)
@@ -355,6 +379,7 @@ class RunePilotMainWindow(QMainWindow):
         self.dashboard_page.emergency_btn.clicked.connect(
             lambda: self.engine.emergency_stop()
         )
+        self.back_to_hub_btn.clicked.connect(self.show_hub)
         self.top_tutorial_btn.clicked.connect(self.show_tutorial)
         self.top_emerg_btn.clicked.connect(lambda: self.engine.emergency_stop())
 
@@ -390,9 +415,31 @@ class RunePilotMainWindow(QMainWindow):
         self.dashboard_page.emergency_btn.setText(f"EMERGENCY STOP ({hk.emergency_stop})")
         self.top_emerg_btn.setText(f"EMERGENCY STOP ({hk.emergency_stop})")
 
+    def show_hub(self) -> None:
+        """Switch to the Pilot Core main menu screen."""
+        self.hub_page.refresh_status()
+        self.root_stack.setCurrentWidget(self.hub_page)
+
+    def open_runepilot(self) -> None:
+        """Enter the RunePilot workspace from the Pilot Core hub."""
+        self.navigate_to("dashboard")
+        if (
+            not self._tutorial_prompted
+            and not self.settings.tutorial_completed
+            and os.environ.get("QT_QPA_PLATFORM", "").lower() != "offscreen"
+        ):
+            self._tutorial_prompted = True
+            QTimer.singleShot(250, self.show_tutorial)
+
+    def _open_updates_from_hub(self) -> None:
+        self.navigate_to("updates")
+        if hasattr(self.updates_page, "_check_updates"):
+            QTimer.singleShot(150, self.updates_page._check_updates)  # type: ignore[attr-defined]
+
     def navigate_to(self, page_key: str) -> None:
         if page_key not in self.pages:
             return
+        self.root_stack.setCurrentWidget(self.runepilot_workspace)
         self.stack.setCurrentWidget(self.pages[page_key])
         for key, btn in self.nav_buttons.items():
             btn.setProperty("active", key == page_key)

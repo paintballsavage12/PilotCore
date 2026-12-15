@@ -18,6 +18,24 @@ def test_main_window_renders_all_11_pages_and_simulator(app_paths, tmp_path: Pat
     win.show()
     app.processEvents()
 
+    # Verify app starts on the Pilot Core main menu with both RustPilot and RunePilot cards
+    assert win.root_stack.currentWidget() is win.hub_page
+    assert win.hub_page.rust_card.title_label.text() == "RustPilot"
+    assert win.hub_page.rune_card.title_label.text() == "RunePilot"
+    hub_shot = tmp_path / "pilot_core_hub.png"
+    win.grab().save(str(hub_shot))
+    assert hub_shot.exists() and hub_shot.stat().st_size > 10000
+
+    # Clicking Launch RunePilot switches into the RunePilot workspace
+    win.hub_page.rune_card.launch_btn.click()
+    app.processEvents()
+    assert win.root_stack.currentWidget() is win.runepilot_workspace
+
+    # Clicking '← Pilot Core' returns to the Pilot Core main menu
+    win.back_to_hub_btn.click()
+    app.processEvents()
+    assert win.root_stack.currentWidget() is win.hub_page
+
     # Verify all 11 left-hand navigation pages exist and render cleanly
     assert len(win.nav_buttons) == 11
     for key in win.nav_buttons:
