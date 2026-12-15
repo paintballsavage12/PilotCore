@@ -93,10 +93,10 @@ class RustPilotManager:
         os.replace(tmp_path, self.managed_exe_path)
         return self.managed_exe_path, tag
 
-    def focus_window(self) -> bool:
-        """Bring a running RustPilot window to the foreground on Windows."""
+    def _find_windows_hwnd(self) -> int | None:
+        """Locate the RustPilot window handle on Windows (even if currently hidden)."""
         if sys.platform != "win32":
-            return False
+            return None
         try:
             import ctypes
             from ctypes import wintypes
@@ -106,27 +106,50 @@ class RustPilotManager:
 
             @ctypes.WINFUNCTYPE(wintypes.BOOL, wintypes.HWND, wintypes.LPARAM)
             def _enum_cb(hwnd: int, _lparam: int) -> bool:
-                if not user32.IsWindowVisible(hwnd):
-                    return True
                 length = user32.GetWindowTextLengthW(hwnd)
                 if length <= 0:
                     return True
                 buf = ctypes.create_unicode_buffer(length + 1)
                 user32.GetWindowTextW(hwnd, buf, length + 1)
-                if "rustpilot" in buf.value.lower():
+                title = buf.value.lower()
+                if "rustpilot" in title and "pilot core" not in title:
                     found_hwnd.append(hwnd)
                     return False
                 return True
 
             user32.EnumWindows(_enum_cb, 0)
-            if found_hwnd:
-                hwnd = found_hwnd[0]
-                user32.ShowWindow(hwnd, 9)  # SW_RESTORE
-                user32.SetForegroundWindow(hwnd)
-                return True
+            return found_hwnd[0] if found_hwnd else None
+        except Exception:
+            return None
+
+    def focus_window(self) -> bool:
+        """Show and bring a running RustPilot window to the foreground on Windows."""
+        hwnd = self._find_windows_hwnd()
+        if hwnd is None:
+            return False
+        try:
+            import ctypes
+
+            user32 = ctypes.windll.user32
+            user32.ShowWindow(hwnd, 5)  # SW_SHOW (in case it was hidden)
+            user32.ShowWindow(hwnd, 9)  # SW_RESTORE
+            user32.SetForegroundWindow(hwnd)
+            return True
         except Exception:
             return False
-        return False
+
+    def hide_window(self) -> bool:
+        """Hide the RustPilot window so only one app window/taskbar tab is visible at a time."""
+        hwnd = self._find_windows_hwnd()
+        if hwnd is None:
+            return False
+        try:
+            import ctypes
+
+            ctypes.windll.user32.ShowWindow(hwnd, 0)  # SW_HIDE
+            return True
+        except Exception:
+            return False
 
     def launch(self, exe_path: Path | None = None) -> tuple[bool, str]:
         """Launch RustPilot.exe or focus it if already running."""

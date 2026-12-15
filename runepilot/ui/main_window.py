@@ -462,12 +462,14 @@ class RunePilotMainWindow(QMainWindow):
         self.hub_page.launch_or_focus_rustpilot()
 
     def _bring_hub_to_front(self) -> None:
+        self.rustpilot_manager.hide_window()
         self.show_hub()
         self.showNormal()
         self.raise_()
         self.activateWindow()
 
     def _bring_runepilot_to_front(self) -> None:
+        self.rustpilot_manager.hide_window()
         self.open_runepilot()
         self.showNormal()
         self.raise_()
@@ -475,11 +477,13 @@ class RunePilotMainWindow(QMainWindow):
 
     def show_hub(self) -> None:
         """Switch to the Pilot Core main menu screen."""
+        self.rustpilot_manager.hide_window()
         self.hub_page.refresh_status()
         self.root_stack.setCurrentWidget(self.hub_page)
 
     def open_runepilot(self) -> None:
         """Enter the RunePilot workspace from the Pilot Core hub."""
+        self.rustpilot_manager.hide_window()
         self.navigate_to("dashboard")
         if (
             not self._tutorial_prompted
@@ -602,6 +606,9 @@ class RunePilotMainWindow(QMainWindow):
         self._timer.stop()
         if hasattr(self, "quick_switcher"):
             self.quick_switcher.close()
+        if self.isVisible() and self.rustpilot_manager.is_running():
+            # Prevent a hidden RustPilot.exe from lingering in the background if user closes Pilot Core
+            self.rustpilot_manager.stop()
         if self.engine.is_active():
             self.engine.stop("Application closing")
         self.logger.close()
