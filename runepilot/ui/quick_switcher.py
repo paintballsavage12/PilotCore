@@ -1,4 +1,4 @@
-"""Compact floating always-on-top Quick Switcher pill for swapping between Pilot Core, RustPilot, and RunePilot."""
+"""Persistent floating always-on-top Quick Switcher pill for swapping between PilotCore, RustPilot, and RunePilot."""
 
 from __future__ import annotations
 
@@ -10,7 +10,7 @@ from PySide6.QtWidgets import QFrame, QHBoxLayout, QLabel, QPushButton, QWidget
 
 
 class QuickSwitcherBar(QWidget):
-    """Draggable mini floating bar letting users swap between Pilot Core, RustPilot, and RunePilot in one click."""
+    """Draggable always-on-top bar that stays visible over RustPilot so users can swap back anytime."""
 
     def __init__(
         self,
@@ -22,26 +22,31 @@ class QuickSwitcherBar(QWidget):
     ) -> None:
         super().__init__(parent)
         self._drag_offset: QPoint | None = None
+        self._user_moved = False
         self._on_dismissed = on_dismissed
 
         self.setWindowTitle("PilotCore Switcher")
+        # IMPORTANT: Do NOT use Qt.WindowType.Tool on Windows — Tool windows auto-hide
+        # whenever the main PilotCore window is hidden. Using Window + WindowStaysOnTopHint
+        # keeps the switcher reliably visible while RustPilot is in the foreground.
         self.setWindowFlags(
-            Qt.WindowType.FramelessWindowHint
+            Qt.WindowType.Window
+            | Qt.WindowType.FramelessWindowHint
             | Qt.WindowType.WindowStaysOnTopHint
-            | Qt.WindowType.Tool
         )
         self.setAttribute(Qt.WidgetAttribute.WA_TranslucentBackground, True)
+        self.setAttribute(Qt.WidgetAttribute.WA_ShowWithoutActivating, True)
 
         outer = QHBoxLayout(self)
         outer.setContentsMargins(0, 0, 0, 0)
 
         pill = QFrame()
         pill.setStyleSheet(
-            "QFrame { background-color: rgba(15, 14, 22, 240); border: 1px solid #6D28D9; "
+            "QFrame { background-color: rgba(15, 14, 22, 245); border: 1px solid #9333EA; "
             "border-radius: 16px; }"
         )
         row = QHBoxLayout(pill)
-        row.setContentsMargins(10, 6, 8, 6)
+        row.setContentsMargins(10, 5, 10, 5)
         row.setSpacing(6)
 
         grip = QLabel("⋮⋮")
@@ -49,11 +54,11 @@ class QuickSwitcherBar(QWidget):
         grip.setStyleSheet("color: #6B7280; font-size: 13px; background: transparent; border: none;")
         row.addWidget(grip)
 
-        self.hub_btn = QPushButton("PilotCore")
+        self.hub_btn = QPushButton("← PilotCore")
         self.hub_btn.setCursor(Qt.CursorShape.PointingHandCursor)
         self.hub_btn.setStyleSheet(
-            "QPushButton { background: #1E1B2E; color: #E5E7EB; border: 1px solid #373052; "
-            "border-radius: 10px; padding: 4px 10px; font-size: 12px; font-weight: 700; }"
+            "QPushButton { background: #1E1B2E; color: #F3F4F6; border: 1px solid #3F375E; "
+            "border-radius: 10px; padding: 4px 11px; font-size: 12px; font-weight: 700; }"
             "QPushButton:hover { background: #2D2647; color: #FFFFFF; }"
         )
         self.hub_btn.clicked.connect(on_open_hub)
@@ -69,11 +74,11 @@ class QuickSwitcherBar(QWidget):
         self.rust_btn.clicked.connect(on_open_rustpilot)
         row.addWidget(self.rust_btn)
 
-        self.rune_btn = QPushButton("RunePilot")
+        self.rune_btn = QPushButton("Switch to RunePilot")
         self.rune_btn.setCursor(Qt.CursorShape.PointingHandCursor)
         self.rune_btn.setStyleSheet(
             "QPushButton { background: #7C3AED; color: #FFFFFF; border: none; "
-            "border-radius: 10px; padding: 4px 11px; font-size: 12px; font-weight: 700; }"
+            "border-radius: 10px; padding: 4px 12px; font-size: 12px; font-weight: 700; }"
             "QPushButton:hover { background: #9333EA; }"
         )
         self.rune_btn.clicked.connect(on_open_runepilot)
@@ -106,12 +111,25 @@ class QuickSwitcherBar(QWidget):
             y = geo.y() + 10
             self.move(x, y)
 
+    def snap_to_window_rect(self, left: int, top: int, right: int, _bottom: int) -> None:
+        """Align the switcher pill right over the top-center of RustPilot unless the user dragged it."""
+        if self._user_moved:
+            return
+        self.adjustSize()
+        x = left + max(12, ((right - left) - self.width()) // 2)
+        y = max(4, top + 6)
+        self.move(x, y)
+
+    def reset_position_tracking(self) -> None:
+        self._user_moved = False
+
     def mousePressEvent(self, event: QMouseEvent) -> None:
         if event.button() == Qt.MouseButton.LeftButton:
             self._drag_offset = event.globalPosition().toPoint() - self.frameGeometry().topLeft()
 
     def mouseMoveEvent(self, event: QMouseEvent) -> None:
         if self._drag_offset is not None and event.buttons() & Qt.MouseButton.LeftButton:
+            self._user_moved = True
             self.move(event.globalPosition().toPoint() - self._drag_offset)
 
     def mouseReleaseEvent(self, event: QMouseEvent) -> None:

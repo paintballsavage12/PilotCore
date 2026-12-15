@@ -3,7 +3,7 @@
 APP_NAME = "PilotCore"
 APP_TITLE = "PilotCore"
 APP_PUBLISHER = "PilotCore"
-__version__ = "1.4.0"
+__version__ = "1.4.1"
 
 # Official GitHub repository for releases and in-app updates.
 DEFAULT_GITHUB_REPO = "paintballsavage12/PilotCore"

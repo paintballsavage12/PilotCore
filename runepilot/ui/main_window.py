@@ -182,6 +182,14 @@ class RunePilotMainWindow(QMainWindow):
         rust_running = self.rustpilot_manager.is_running()
         if rust_running:
             self._rustpilot_was_running = True
+            if not self.isVisible():
+                # Keep Quick Switcher docked right over RustPilot while user is in RustPilot
+                rect = self.rustpilot_manager.get_window_rect()
+                if rect is not None:
+                    self.quick_switcher.snap_to_window_rect(*rect)
+                    if not self.quick_switcher.isVisible():
+                        self.quick_switcher.show()
+                    self.quick_switcher.raise_()
         elif self._rustpilot_was_running:
             self._rustpilot_was_running = False
             # If user was only in RustPilot (main window hidden), exit cleanly when RustPilot closes
@@ -440,21 +448,25 @@ class RunePilotMainWindow(QMainWindow):
         self.top_emerg_btn.setText(f"EMERGENCY STOP ({hk.emergency_stop})")
 
     def _on_rustpilot_launched(self) -> None:
-        """Close/hide the Pilot Core main menu while the user is in RustPilot, keeping Quick Switcher available."""
+        """Close/hide the PilotCore main menu while the user is in RustPilot, keeping Quick Switcher visible."""
         self._rustpilot_was_running = self.rustpilot_manager.is_running()
+        self.quick_switcher.reset_position_tracking()
         self.hide()
         self.show_quick_switcher()
 
     def _on_switcher_dismissed(self) -> None:
-        """If the user dismisses the floating switcher while Pilot Core is hidden, exit cleanly."""
+        """If the user dismisses the floating switcher while PilotCore is hidden, exit cleanly."""
         if not self.isVisible():
             self.close()
 
     def show_quick_switcher(self) -> None:
         """Show the floating always-on-top Quick Switcher bar so users can swap apps without closing."""
-        if not self.quick_switcher.isVisible():
+        rect = self.rustpilot_manager.get_window_rect()
+        if rect is not None:
+            self.quick_switcher.snap_to_window_rect(*rect)
+        elif not self.quick_switcher.isVisible():
             self.quick_switcher.position_top_center()
-            self.quick_switcher.show()
+        self.quick_switcher.show()
         self.quick_switcher.raise_()
 
     def switch_to_rustpilot(self) -> None:
@@ -463,6 +475,7 @@ class RunePilotMainWindow(QMainWindow):
 
     def _bring_hub_to_front(self) -> None:
         self.rustpilot_manager.hide_window()
+        self.quick_switcher.hide()
         self.show_hub()
         self.showNormal()
         self.raise_()
@@ -470,6 +483,7 @@ class RunePilotMainWindow(QMainWindow):
 
     def _bring_runepilot_to_front(self) -> None:
         self.rustpilot_manager.hide_window()
+        self.quick_switcher.hide()
         self.open_runepilot()
         self.showNormal()
         self.raise_()

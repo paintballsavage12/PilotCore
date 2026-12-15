@@ -151,6 +151,25 @@ class RustPilotManager:
         except Exception:
             return False
 
+    def get_window_rect(self) -> tuple[int, int, int, int] | None:
+        """Return (left, top, right, bottom) of the RustPilot window on Windows if visible."""
+        hwnd = self._find_windows_hwnd()
+        if hwnd is None:
+            return None
+        try:
+            import ctypes
+            from ctypes import wintypes
+
+            user32 = ctypes.windll.user32
+            if not user32.IsWindowVisible(hwnd) or user32.IsIconic(hwnd):
+                return None
+            rect = wintypes.RECT()
+            if user32.GetWindowRect(hwnd, ctypes.byref(rect)):
+                return (rect.left, rect.top, rect.right, rect.bottom)
+        except Exception:
+            return None
+        return None
+
     def launch(self, exe_path: Path | None = None) -> tuple[bool, str]:
         """Launch RustPilot.exe or focus it if already running."""
         if self.is_running():
