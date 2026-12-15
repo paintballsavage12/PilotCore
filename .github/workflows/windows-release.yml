@@ -1,4 +1,4 @@
-name: RunePilot Windows Build & Release
+name: PilotCore Windows Build & Release
 
 on:
   push:
@@ -7,9 +7,9 @@ on:
   workflow_dispatch:
     inputs:
       version:
-        description: "Release version (e.g. 1.0.0)"
+        description: "Release version (e.g. 1.4.0)"
         required: true
-        default: "1.0.0"
+        default: "1.4.0"
       channel:
         description: "Release channel (stable or beta)"
         required: true
@@ -37,7 +37,7 @@ jobs:
           python -m pip install --upgrade pip
           pip install -r requirements-dev.txt
 
-      - name: Generate RunePilot icon & logo assets
+      - name: Generate PilotCore icon & logo assets
         run: python -c "from runepilot.assets import ensure_brand_assets; ensure_brand_assets()"
 
       - name: Run automated test suite (gate release on tests passing)
@@ -45,15 +45,15 @@ jobs:
           QT_QPA_PLATFORM: offscreen
         run: pytest -v
 
-      - name: Build RunePilot.exe and RunePilotUpdater.exe via PyInstaller
+      - name: Build PilotCore.exe and PilotCoreUpdater.exe via PyInstaller
         run: pyinstaller --clean --noconfirm packaging/runepilot.spec
 
-      - name: Smoke test built RunePilot.exe
+      - name: Smoke test built PilotCore.exe
         env:
           QT_QPA_PLATFORM: offscreen
         run: |
-          if (!(Test-Path "dist/RunePilot/RunePilot.exe")) { throw "RunePilot.exe missing!" }
-          if (!(Test-Path "dist/RunePilot/RunePilotUpdater.exe")) { throw "RunePilotUpdater.exe missing!" }
+          if (!(Test-Path "dist/PilotCore/PilotCore.exe")) { throw "PilotCore.exe missing!" }
+          if (!(Test-Path "dist/PilotCore/PilotCoreUpdater.exe")) { throw "PilotCoreUpdater.exe missing!" }
 
       - name: Install Inno Setup 6
         run: choco install innosetup -y --no-progress
@@ -72,25 +72,25 @@ jobs:
           echo "version=$ver" >> $env:GITHUB_OUTPUT
           echo "channel=$chan" >> $env:GITHUB_OUTPUT
 
-      - name: Compile single-download RunePilotSetup.exe
+      - name: Compile single-download PilotCoreSetup.exe
         run: |
           & "C:\Program Files (x86)\Inno Setup 6\ISCC.exe" "/DAppVersion=${{ steps.meta.outputs.version }}" packaging\installer.iss
 
       - name: Generate authenticated version manifest, recovery package, and SHA-256 checksums
         run: |
           python packaging/generate_release_manifest.py `
-            --dist-dir dist/RunePilot `
-            --installer dist/installer/RunePilotSetup.exe `
+            --dist-dir dist/PilotCore `
+            --installer dist/installer/PilotCoreSetup.exe `
             --output-dir dist/release `
             --version "${{ steps.meta.outputs.version }}" `
             --repo "${{ github.repository }}" `
             --channel "${{ steps.meta.outputs.channel }}"
-          Copy-Item dist/installer/RunePilotSetup.exe dist/release/RunePilotSetup.exe -Force
+          Copy-Item dist/installer/PilotCoreSetup.exe dist/release/PilotCoreSetup.exe -Force
 
       - name: Upload build artifacts
         uses: actions/upload-artifact@v4
         with:
-          name: RunePilot-Windows-v${{ steps.meta.outputs.version }}
+          name: PilotCore-Windows-v${{ steps.meta.outputs.version }}
           path: dist/release/*
 
       - name: Publish GitHub Release (only on version tags)
@@ -100,7 +100,7 @@ jobs:
           prerelease: ${{ steps.meta.outputs.channel == 'beta' }}
           generate_release_notes: true
           files: |
-            dist/release/RunePilotSetup.exe
+            dist/release/PilotCoreSetup.exe
             dist/release/release-manifest.json
             dist/release/SHA256SUMS.txt
-            dist/release/RunePilot-full-recovery-*.zip
+            dist/release/PilotCore-full-recovery-*.zip
