@@ -335,9 +335,11 @@ class CalibrationWizardPage(QWidget):
     def refresh_windows(self) -> None:
         self.window_combo.clear()
         for win in self._window_manager.list_windows():
-            # Skip Pilot Core / RunePilot's own window so users don't accidentally attach to itself
+            # Skip PilotCore / RunePilot's own window so users don't accidentally attach to itself
             if not win.is_simulated and (
-                win.title.startswith("RunePilot") or win.title.startswith("Pilot Core")
+                win.title.startswith("RunePilot")
+                or win.title.startswith("Pilot Core")
+                or win.title.startswith("PilotCore")
             ):
                 continue
             self.window_combo.addItem(

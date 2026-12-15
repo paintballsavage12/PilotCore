@@ -1,9 +1,9 @@
 """Application version and release metadata."""
 
 APP_NAME = "RunePilot"
-APP_TITLE = "Pilot Core"
-APP_PUBLISHER = "Pilot Core Project"
-__version__ = "1.3.6"
+APP_TITLE = "PilotCore"
+APP_PUBLISHER = "PilotCore"
+__version__ = "1.3.7"
 
 # Official GitHub repository for releases and in-app updates.
 DEFAULT_GITHUB_REPO = "paintballsavage12/runepilot"

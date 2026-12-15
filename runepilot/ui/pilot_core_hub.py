@@ -277,7 +277,7 @@ class PilotCoreHubPage(QWidget):
         sep.setStyleSheet("color: #3E3A52; font-size: 15px; background: transparent; border: none;")
         tb.addWidget(sep)
 
-        title_lbl = QLabel("Pilot Core")
+        title_lbl = QLabel("PilotCore")
         title_lbl.setStyleSheet(
             "color: #F3F4F6; font-size: 15px; font-weight: 700; background: transparent; border: none;"
         )
@@ -295,7 +295,7 @@ class PilotCoreHubPage(QWidget):
         tb.addWidget(self.tutorial_btn)
 
         self.settings_btn = QPushButton("Settings")
-        self.settings_btn.setToolTip("Open Pilot Core & RunePilot Settings")
+        self.settings_btn.setToolTip("Open PilotCore Settings")
         self.settings_btn.setCursor(Qt.CursorShape.PointingHandCursor)
         self.settings_btn.setStyleSheet(
             "QPushButton { background: transparent; color: #A1A1AA; border: 1px solid #2B273B; "
@@ -457,12 +457,12 @@ class PilotCoreHubPage(QWidget):
     def _show_changelog(self) -> None:
         QMessageBox.information(
             self,
-            f"Pilot Core v{__version__} Changelog",
+            f"PilotCore v{__version__} Changelog",
             (
-                f"Pilot Core v{__version__}\n"
-                "• Unified Pilot Core launcher screen combining RustPilot and RunePilot\n"
+                f"PilotCore v{__version__}\n"
+                "• Unified PilotCore launcher combining RustPilot and RunePilot\n"
                 "• Auto-downloads & launches the latest RustPilot.exe from Rust-TC-Studio Releases\n"
-                "• One-click switching between Pilot Core hub and RunePilot workspace\n\n"
+                "• Single-window switching across PilotCore, RustPilot, and RunePilot\n\n"
                 "v1.2.0\n"
                 "• Added 7-step interactive Getting Started tutorial with Skip button\n\n"
                 "v1.1.0\n"
@@ -473,6 +473,6 @@ class PilotCoreHubPage(QWidget):
     def _show_discord_info(self) -> None:
         QMessageBox.information(
             self,
-            "Pilot Core Community",
+            "PilotCore Community",
             "No Discord invite URL has been configured yet. You can add your community link anytime in a future update.",
         )

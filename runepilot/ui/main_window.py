@@ -281,8 +281,8 @@ class RunePilotMainWindow(QMainWindow):
         topbar.setFixedHeight(52)
         tb = QHBoxLayout(topbar)
         tb.setContentsMargins(18, 0, 18, 0)
-        self.back_to_hub_btn = QPushButton("← Pilot Core")
-        self.back_to_hub_btn.setToolTip("Return to the Pilot Core main menu to switch between RustPilot and RunePilot")
+        self.back_to_hub_btn = QPushButton("← PilotCore")
+        self.back_to_hub_btn.setToolTip("Return to the PilotCore main menu to switch between RustPilot and RunePilot")
         self.switch_rust_btn = QPushButton("Switch to RustPilot")
         self.switch_rust_btn.setToolTip("Launch or focus RustPilot without closing RunePilot")
         self.switch_rust_btn.setStyleSheet(

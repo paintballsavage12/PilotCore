@@ -105,7 +105,7 @@ class SettingsPage(QWidget):
         stitle.setObjectName("CardTitle")
         safe_layout.addWidget(stitle)
 
-        self.test_mode_default_cb = QCheckBox("Start RunePilot in Recognition-Only Test Mode by default")
+        self.test_mode_default_cb = QCheckBox("Start PilotCore in Recognition-Only Test Mode by default")
         self.test_mode_default_cb.setChecked(settings.test_mode_default)
         self.confirm_dest_cb = QCheckBox("Require explicit confirmation before destructive actions")
         self.confirm_dest_cb.setChecked(settings.confirm_destructive_actions)
@@ -187,7 +187,7 @@ class SettingsPage(QWidget):
         self._settings.min_recognition_confidence = float(self.min_conf_spin.value())
         self._config_manager.save_settings(self._settings)
         self._on_saved(self._settings)
-        QMessageBox.information(self, "Settings Saved", "Your RunePilot settings and hotkeys have been saved.")
+        QMessageBox.information(self, "Settings Saved", "Your PilotCore settings and hotkeys have been saved.")
 
     def _clean_temp(self) -> None:
         removed = cleanup_temp_files(self._paths, max_age_hours=0)

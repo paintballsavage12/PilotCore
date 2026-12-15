@@ -112,7 +112,7 @@ class RustPilotManager:
                 buf = ctypes.create_unicode_buffer(length + 1)
                 user32.GetWindowTextW(hwnd, buf, length + 1)
                 title = buf.value.lower()
-                if "rustpilot" in title and "pilot core" not in title:
+                if "rustpilot" in title and "pilot core" not in title and "pilotcore" not in title:
                     found_hwnd.append(hwnd)
                     return False
                 return True

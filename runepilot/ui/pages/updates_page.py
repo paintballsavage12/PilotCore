@@ -202,7 +202,7 @@ class UpdatesPage(QWidget):
         else:
             self.update_badge.set_status("Up to Date", "purple")
             self.install_btn.setEnabled(False)
-            self.status_label.setText("RunePilot is already up to date.")
+            self.status_label.setText("PilotCore is already up to date.")
 
     def _download_and_install(self) -> None:
         if self._latest_release is None:
@@ -218,8 +218,8 @@ class UpdatesPage(QWidget):
         if not confirm_destructive_action(
             self,
             "Download & Install Update",
-            f"Download, verify, and install RunePilot v{self._latest_release.latest_version}?\n\n"
-            "RunePilot will close briefly while the bundled updater replaces outdated files, "
+            f"Download, verify, and install PilotCore v{self._latest_release.latest_version}?\n\n"
+            "PilotCore will close briefly while the bundled updater replaces outdated files, "
             "verifies integrity, and relaunches automatically. All user settings and profiles are preserved.",
         ):
             return

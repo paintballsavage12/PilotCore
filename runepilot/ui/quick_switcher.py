@@ -24,7 +24,7 @@ class QuickSwitcherBar(QWidget):
         self._drag_offset: QPoint | None = None
         self._on_dismissed = on_dismissed
 
-        self.setWindowTitle("Pilot Core Switcher")
+        self.setWindowTitle("PilotCore Switcher")
         self.setWindowFlags(
             Qt.WindowType.FramelessWindowHint
             | Qt.WindowType.WindowStaysOnTopHint
@@ -49,7 +49,7 @@ class QuickSwitcherBar(QWidget):
         grip.setStyleSheet("color: #6B7280; font-size: 13px; background: transparent; border: none;")
         row.addWidget(grip)
 
-        self.hub_btn = QPushButton("Pilot Core")
+        self.hub_btn = QPushButton("PilotCore")
         self.hub_btn.setCursor(Qt.CursorShape.PointingHandCursor)
         self.hub_btn.setStyleSheet(
             "QPushButton { background: #1E1B2E; color: #E5E7EB; border: 1px solid #373052; "

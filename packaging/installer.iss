@@ -7,9 +7,9 @@
   #define AppVersion "1.0.0"
 #endif
 
-#define AppName "Pilot Core"
+#define AppName "PilotCore"
 #define AppDataName "RunePilot"
-#define AppPublisher "Pilot Core Project"
+#define AppPublisher "PilotCore"
 #define AppExeName "RunePilot.exe"
 #define AppId "{{B9B2C52E-4C4E-4F31-9B18-8E3B9A4A77D1}"
 
@@ -59,8 +59,9 @@ Name: "{localappdata}\{#AppDataName}\backups"
 Name: "{localappdata}\{#AppDataName}\temp"
 
 [InstallDelete]
-; Clean up legacy RunePilot desktop shortcut when upgrading to Pilot Core
+; Clean up legacy desktop shortcuts when upgrading to PilotCore
 Type: files; Name: "{autodesktop}\RunePilot.lnk"
+Type: files; Name: "{autodesktop}\Pilot Core.lnk"
 
 [Icons]
 Name: "{group}\{#AppName}"; Filename: "{app}\{#AppExeName}"
