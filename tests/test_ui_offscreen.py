@@ -30,6 +30,19 @@ def test_main_window_renders_all_11_pages_and_simulator(app_paths, tmp_path: Pat
     win.hub_page.rune_card.launch_btn.click()
     app.processEvents()
     assert win.root_stack.currentWidget() is win.runepilot_workspace
+    assert win.switch_rust_btn.text() == "Switch to RustPilot"
+
+    # QuickSwitcherBar switches cleanly between Hub and RunePilot without closing
+    win.show_quick_switcher()
+    app.processEvents()
+    assert win.quick_switcher.isVisible() is True
+    win.quick_switcher.hub_btn.click()
+    app.processEvents()
+    assert win.root_stack.currentWidget() is win.hub_page
+    win.quick_switcher.rune_btn.click()
+    app.processEvents()
+    assert win.root_stack.currentWidget() is win.runepilot_workspace
+    win.quick_switcher.hide()
 
     # Clicking '← Pilot Core' returns to the Pilot Core main menu
     win.back_to_hub_btn.click()

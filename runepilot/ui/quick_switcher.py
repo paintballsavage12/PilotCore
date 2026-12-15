@@ -1,0 +1,111 @@
+"""Compact floating always-on-top Quick Switcher pill for swapping between Pilot Core, RustPilot, and RunePilot."""
+
+from __future__ import annotations
+
+from typing import Callable
+
+from PySide6.QtCore import QPoint, Qt
+from PySide6.QtGui import QMouseEvent
+from PySide6.QtWidgets import QFrame, QHBoxLayout, QLabel, QPushButton, QWidget
+
+
+class QuickSwitcherBar(QWidget):
+    """Draggable mini floating bar letting users swap between Pilot Core, RustPilot, and RunePilot in one click."""
+
+    def __init__(
+        self,
+        on_open_hub: Callable[[], None],
+        on_open_rustpilot: Callable[[], None],
+        on_open_runepilot: Callable[[], None],
+        parent: QWidget | None = None,
+    ) -> None:
+        super().__init__(parent)
+        self._drag_offset: QPoint | None = None
+
+        self.setWindowTitle("Pilot Core Switcher")
+        self.setWindowFlags(
+            Qt.WindowType.FramelessWindowHint
+            | Qt.WindowType.WindowStaysOnTopHint
+            | Qt.WindowType.Tool
+        )
+        self.setAttribute(Qt.WidgetAttribute.WA_TranslucentBackground, True)
+
+        outer = QHBoxLayout(self)
+        outer.setContentsMargins(0, 0, 0, 0)
+
+        pill = QFrame()
+        pill.setStyleSheet(
+            "QFrame { background-color: rgba(15, 14, 22, 240); border: 1px solid #6D28D9; "
+            "border-radius: 16px; }"
+        )
+        row = QHBoxLayout(pill)
+        row.setContentsMargins(10, 6, 8, 6)
+        row.setSpacing(6)
+
+        grip = QLabel("⋮⋮")
+        grip.setToolTip("Drag to move switcher bar")
+        grip.setStyleSheet("color: #6B7280; font-size: 13px; background: transparent; border: none;")
+        row.addWidget(grip)
+
+        self.hub_btn = QPushButton("Pilot Core")
+        self.hub_btn.setCursor(Qt.CursorShape.PointingHandCursor)
+        self.hub_btn.setStyleSheet(
+            "QPushButton { background: #1E1B2E; color: #E5E7EB; border: 1px solid #373052; "
+            "border-radius: 10px; padding: 4px 10px; font-size: 12px; font-weight: 700; }"
+            "QPushButton:hover { background: #2D2647; color: #FFFFFF; }"
+        )
+        self.hub_btn.clicked.connect(on_open_hub)
+        row.addWidget(self.hub_btn)
+
+        self.rust_btn = QPushButton("RustPilot")
+        self.rust_btn.setCursor(Qt.CursorShape.PointingHandCursor)
+        self.rust_btn.setStyleSheet(
+            "QPushButton { background: #EA580C; color: #FFFFFF; border: none; "
+            "border-radius: 10px; padding: 4px 11px; font-size: 12px; font-weight: 700; }"
+            "QPushButton:hover { background: #F97316; }"
+        )
+        self.rust_btn.clicked.connect(on_open_rustpilot)
+        row.addWidget(self.rust_btn)
+
+        self.rune_btn = QPushButton("RunePilot")
+        self.rune_btn.setCursor(Qt.CursorShape.PointingHandCursor)
+        self.rune_btn.setStyleSheet(
+            "QPushButton { background: #7C3AED; color: #FFFFFF; border: none; "
+            "border-radius: 10px; padding: 4px 11px; font-size: 12px; font-weight: 700; }"
+            "QPushButton:hover { background: #9333EA; }"
+        )
+        self.rune_btn.clicked.connect(on_open_runepilot)
+        row.addWidget(self.rune_btn)
+
+        self.hide_btn = QPushButton("×")
+        self.hide_btn.setToolTip("Hide switcher bar")
+        self.hide_btn.setCursor(Qt.CursorShape.PointingHandCursor)
+        self.hide_btn.setFixedSize(22, 22)
+        self.hide_btn.setStyleSheet(
+            "QPushButton { background: transparent; color: #9CA3AF; border: none; font-size: 15px; font-weight: 700; }"
+            "QPushButton:hover { color: #FFFFFF; }"
+        )
+        self.hide_btn.clicked.connect(self.hide)
+        row.addWidget(self.hide_btn)
+
+        outer.addWidget(pill)
+        self.adjustSize()
+
+    def position_top_center(self) -> None:
+        screen = self.screen()
+        if screen is not None:
+            geo = screen.availableGeometry()
+            x = geo.x() + (geo.width() - self.width()) // 2
+            y = geo.y() + 10
+            self.move(x, y)
+
+    def mousePressEvent(self, event: QMouseEvent) -> None:
+        if event.button() == Qt.MouseButton.LeftButton:
+            self._drag_offset = event.globalPosition().toPoint() - self.frameGeometry().topLeft()
+
+    def mouseMoveEvent(self, event: QMouseEvent) -> None:
+        if self._drag_offset is not None and event.buttons() & Qt.MouseButton.LeftButton:
+            self.move(event.globalPosition().toPoint() - self._drag_offset)
+
+    def mouseReleaseEvent(self, event: QMouseEvent) -> None:
+        self._drag_offset = None

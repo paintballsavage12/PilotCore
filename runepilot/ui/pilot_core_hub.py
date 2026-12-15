@@ -233,6 +233,7 @@ class PilotCoreHubPage(QWidget):
         on_open_settings: Callable[[], None],
         on_check_updates: Callable[[], None],
         on_open_tutorial: Callable[[], None],
+        on_rustpilot_launched: Callable[[], None] | None = None,
         parent: QWidget | None = None,
     ) -> None:
         super().__init__(parent)
@@ -241,6 +242,7 @@ class PilotCoreHubPage(QWidget):
         self._on_open_settings = on_open_settings
         self._on_check_updates = on_check_updates
         self._on_open_tutorial = on_open_tutorial
+        self._on_rustpilot_launched = on_rustpilot_launched
         self._download_worker: _RustPilotDownloadWorker | None = None
 
         assets = _pilot_core_assets_dir()
@@ -401,11 +403,17 @@ class PilotCoreHubPage(QWidget):
 
         self.rune_card.set_status(f"v{__version__} Ready")
 
+    def launch_or_focus_rustpilot(self) -> None:
+        """Public trigger to launch, auto-download, or focus RustPilot from Hub or Switcher."""
+        self._handle_launch_rustpilot()
+
     def _handle_launch_rustpilot(self) -> None:
         if self._rustpilot.is_running() or self._rustpilot.find_executable() is not None:
             ok, msg = self._rustpilot.launch()
             if not ok:
                 QMessageBox.information(self, "RustPilot", msg)
+            elif self._on_rustpilot_launched is not None:
+                self._on_rustpilot_launched()
             self.refresh_status()
             return
 
@@ -433,6 +441,8 @@ class PilotCoreHubPage(QWidget):
         ok, msg = self._rustpilot.launch(Path(exe_path))
         if not ok:
             QMessageBox.information(self, "RustPilot Downloaded", f"Downloaded RustPilot {tag}.\n\n{msg}")
+        elif self._on_rustpilot_launched is not None:
+            self._on_rustpilot_launched()
         self.refresh_status()
 
     def _on_download_failed(self, err: str) -> None:

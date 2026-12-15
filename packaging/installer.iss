@@ -7,8 +7,9 @@
   #define AppVersion "1.0.0"
 #endif
 
-#define AppName "RunePilot"
-#define AppPublisher "RunePilot Project"
+#define AppName "Pilot Core"
+#define AppDataName "RunePilot"
+#define AppPublisher "Pilot Core Project"
 #define AppExeName "RunePilot.exe"
 #define AppId "{{B9B2C52E-4C4E-4F31-9B18-8E3B9A4A77D1}"
 
@@ -47,15 +48,19 @@ Name: "desktopicon"; Description: "Create a &desktop shortcut"; GroupDescription
 Source: "..\dist\RunePilot\*"; DestDir: "{app}"; Flags: ignoreversion recursesubdirs createallsubdirs
 
 [Dirs]
-; Ensure user data directories exist separately from installation files
-Name: "{userappdata}\{#AppName}"
-Name: "{userappdata}\{#AppName}\server_profiles"
-Name: "{userappdata}\{#AppName}\training_profiles"
-Name: "{userappdata}\{#AppName}\calibration_images"
-Name: "{localappdata}\{#AppName}\logs"
-Name: "{localappdata}\{#AppName}\updates"
-Name: "{localappdata}\{#AppName}\backups"
-Name: "{localappdata}\{#AppName}\temp"
+; Ensure user data directories exist separately from installation files (preserve existing RunePilot data)
+Name: "{userappdata}\{#AppDataName}"
+Name: "{userappdata}\{#AppDataName}\server_profiles"
+Name: "{userappdata}\{#AppDataName}\training_profiles"
+Name: "{userappdata}\{#AppDataName}\calibration_images"
+Name: "{localappdata}\{#AppDataName}\logs"
+Name: "{localappdata}\{#AppDataName}\updates"
+Name: "{localappdata}\{#AppDataName}\backups"
+Name: "{localappdata}\{#AppDataName}\temp"
+
+[InstallDelete]
+; Clean up legacy RunePilot desktop shortcut when upgrading to Pilot Core
+Type: files; Name: "{autodesktop}\RunePilot.lnk"
 
 [Icons]
 Name: "{group}\{#AppName}"; Filename: "{app}\{#AppExeName}"
@@ -67,5 +72,5 @@ Filename: "{app}\{#AppExeName}"; Description: "Launch {#AppName} now"; Flags: no
 
 [UninstallDelete]
 ; Clean temporary files only — preserve user settings & profiles unless user removes them manually
-Type: filesandordirs; Name: "{localappdata}\{#AppName}\temp"
-Type: filesandordirs; Name: "{localappdata}\{#AppName}\updates"
+Type: filesandordirs; Name: "{localappdata}\{#AppDataName}\temp"
+Type: filesandordirs; Name: "{localappdata}\{#AppDataName}\updates"

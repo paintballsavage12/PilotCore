@@ -54,6 +54,7 @@ from runepilot.ui.pages.skill_category_page import SkillCategoryPage
 from runepilot.ui.pages.training_queue_page import TrainingQueuePage
 from runepilot.ui.pages.updates_page import UpdatesPage
 from runepilot.ui.pilot_core_hub import PilotCoreHubPage
+from runepilot.ui.quick_switcher import QuickSwitcherBar
 from runepilot.ui.theme import PALETTE, STYLESHEET
 from runepilot.ui.tutorial_dialog import TutorialDialog
 from runepilot.ui.widgets import StatusBadge
@@ -191,8 +192,16 @@ class RunePilotMainWindow(QMainWindow):
             on_open_settings=lambda: self.navigate_to("settings"),
             on_check_updates=self._open_updates_from_hub,
             on_open_tutorial=self.show_tutorial,
+            on_rustpilot_launched=self.show_quick_switcher,
         )
         self.root_stack.addWidget(self.hub_page)
+
+        # Compact always-on-top Quick Switcher bar for instant swapping while RustPilot is open
+        self.quick_switcher = QuickSwitcherBar(
+            on_open_hub=self._bring_hub_to_front,
+            on_open_rustpilot=self.switch_to_rustpilot,
+            on_open_runepilot=self._bring_runepilot_to_front,
+        )
 
         # View 1: RunePilot Workspace
         workspace = QWidget()
@@ -263,6 +272,13 @@ class RunePilotMainWindow(QMainWindow):
         tb.setContentsMargins(18, 0, 18, 0)
         self.back_to_hub_btn = QPushButton("← Pilot Core")
         self.back_to_hub_btn.setToolTip("Return to the Pilot Core main menu to switch between RustPilot and RunePilot")
+        self.switch_rust_btn = QPushButton("Switch to RustPilot")
+        self.switch_rust_btn.setToolTip("Launch or focus RustPilot without closing RunePilot")
+        self.switch_rust_btn.setStyleSheet(
+            "QPushButton { background-color: #C2410C; color: #FFFFFF; border: 1px solid #EA580C; "
+            "border-radius: 6px; padding: 5px 12px; font-weight: 700; }"
+            "QPushButton:hover { background-color: #EA580C; }"
+        )
         self.top_profile_badge = StatusBadge("No Profile", "warning")
         self.top_mode_badge = StatusBadge("Test Mode", "purple")
         self.top_tutorial_btn = QPushButton("Tutorial")
@@ -270,6 +286,8 @@ class RunePilotMainWindow(QMainWindow):
         self.top_emerg_btn = QPushButton("EMERGENCY STOP (F9)")
         self.top_emerg_btn.setObjectName("DangerButton")
         tb.addWidget(self.back_to_hub_btn)
+        tb.addSpacing(6)
+        tb.addWidget(self.switch_rust_btn)
         tb.addSpacing(10)
         tb.addWidget(self.top_profile_badge)
         tb.addSpacing(8)
@@ -380,6 +398,7 @@ class RunePilotMainWindow(QMainWindow):
             lambda: self.engine.emergency_stop()
         )
         self.back_to_hub_btn.clicked.connect(self.show_hub)
+        self.switch_rust_btn.clicked.connect(self.switch_to_rustpilot)
         self.top_tutorial_btn.clicked.connect(self.show_tutorial)
         self.top_emerg_btn.clicked.connect(lambda: self.engine.emergency_stop())
 
@@ -414,6 +433,29 @@ class RunePilotMainWindow(QMainWindow):
         self.dashboard_page.stop_btn.setText(f"Stop ({hk.stop})")
         self.dashboard_page.emergency_btn.setText(f"EMERGENCY STOP ({hk.emergency_stop})")
         self.top_emerg_btn.setText(f"EMERGENCY STOP ({hk.emergency_stop})")
+
+    def show_quick_switcher(self) -> None:
+        """Show the floating always-on-top Quick Switcher bar so users can swap apps without closing."""
+        if not self.quick_switcher.isVisible():
+            self.quick_switcher.position_top_center()
+            self.quick_switcher.show()
+        self.quick_switcher.raise_()
+
+    def switch_to_rustpilot(self) -> None:
+        """Launch or focus RustPilot without closing RunePilot."""
+        self.hub_page.launch_or_focus_rustpilot()
+
+    def _bring_hub_to_front(self) -> None:
+        self.show_hub()
+        self.showNormal()
+        self.raise_()
+        self.activateWindow()
+
+    def _bring_runepilot_to_front(self) -> None:
+        self.open_runepilot()
+        self.showNormal()
+        self.raise_()
+        self.activateWindow()
 
     def show_hub(self) -> None:
         """Switch to the Pilot Core main menu screen."""
@@ -552,6 +594,8 @@ class RunePilotMainWindow(QMainWindow):
 
     def closeEvent(self, event) -> None:  # type: ignore[override]
         self._timer.stop()
+        if hasattr(self, "quick_switcher"):
+            self.quick_switcher.close()
         if self.engine.is_active():
             self.engine.stop("Application closing")
         self.logger.close()
