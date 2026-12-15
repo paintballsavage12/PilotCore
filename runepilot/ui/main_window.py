@@ -279,8 +279,6 @@ class RunePilotMainWindow(QMainWindow):
             "border-radius: 6px; padding: 5px 12px; font-weight: 700; }"
             "QPushButton:hover { background-color: #EA580C; }"
         )
-        self.top_profile_badge = StatusBadge("No Profile", "warning")
-        self.top_mode_badge = StatusBadge("Test Mode", "purple")
         self.top_tutorial_btn = QPushButton("Tutorial")
         self.top_tutorial_btn.setToolTip("Open the interactive RunePilot walkthrough")
         self.top_emerg_btn = QPushButton("EMERGENCY STOP (F9)")
@@ -288,10 +286,6 @@ class RunePilotMainWindow(QMainWindow):
         tb.addWidget(self.back_to_hub_btn)
         tb.addSpacing(6)
         tb.addWidget(self.switch_rust_btn)
-        tb.addSpacing(10)
-        tb.addWidget(self.top_profile_badge)
-        tb.addSpacing(8)
-        tb.addWidget(self.top_mode_badge)
         tb.addStretch()
         tb.addWidget(self.top_tutorial_btn)
         tb.addSpacing(6)
@@ -506,19 +500,9 @@ class RunePilotMainWindow(QMainWindow):
         if self._active_profile:
             p = self._active_profile
             status = p.calibration_status().value
-            tone = "success" if status in ("Calibrated", "Simulated (Verified)") else "warning"
-            self.top_profile_badge.set_status(f"Server: {p.name}", tone)
             self.sidebar_profile_lbl.setText(f"Active Server:\n{p.name}\n({status})")
         else:
-            self.top_profile_badge.set_status("No Server Profile", "error")
             self.sidebar_profile_lbl.setText("Active Server:\nNone Selected")
-
-        if self.input_controller.test_mode:
-            self.top_mode_badge.set_status("Test Mode (Preview Only)", "purple")
-        elif self.window_manager.is_simulated:
-            self.top_mode_badge.set_status("Simulated RSC Client", "success")
-        else:
-            self.top_mode_badge.set_status("Live Input Mode", "warning")
 
     def _on_test_mode_toggled(self, enabled: bool) -> None:
         self.engine.set_test_mode(enabled)
