@@ -116,7 +116,7 @@ def main() -> int:
     parser.add_argument("--installer", required=True, help="Path to RunePilotSetup.exe")
     parser.add_argument("--output-dir", required=True, help="Output directory for release artifacts")
     parser.add_argument("--version", required=True, help="Semantic version (e.g. 1.0.0)")
-    parser.add_argument("--repo", default="paintballsavage12/runepilot", help="GitHub owner/repo")
+    parser.add_argument("--repo", default="paintballsavage12/PilotCore", help="GitHub owner/repo")
     parser.add_argument("--channel", default="stable", choices=["stable", "beta"])
     parser.add_argument("--min-compatible", default=None)
     args = parser.parse_args()

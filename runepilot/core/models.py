@@ -388,7 +388,7 @@ class AppSettings:
     """Persistent user settings (stored in Windows %APPDATA%\\RunePilot)."""
 
     active_server_profile_id: str = ""
-    github_repo: str = "paintballsavage12/runepilot"
+    github_repo: str = "paintballsavage12/PilotCore"
     auto_check_updates: bool = True
     auto_download_updates: bool = False
     auto_install_when_idle: bool = False
@@ -426,9 +426,12 @@ class AppSettings:
         channel = str(data.get("update_channel", "stable")).lower()
         if channel not in ("stable", "beta"):
             channel = "stable"
+        repo = str(data.get("github_repo", "paintballsavage12/PilotCore")).strip()
+        if repo.lower() == "paintballsavage12/runepilot":
+            repo = "paintballsavage12/PilotCore"
         return cls(
             active_server_profile_id=str(data.get("active_server_profile_id", "")),
-            github_repo=str(data.get("github_repo", "paintballsavage12/runepilot")),
+            github_repo=repo,
             auto_check_updates=bool(data.get("auto_check_updates", True)),
             auto_download_updates=bool(data.get("auto_download_updates", False)),
             auto_install_when_idle=bool(data.get("auto_install_when_idle", False)),
