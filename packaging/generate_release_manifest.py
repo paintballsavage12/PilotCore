@@ -40,7 +40,7 @@ def build_release_artifacts(
     effective_min_compat = (min_compatible_version or clean_ver).lstrip("vV")
 
     # 1. Create full recovery ZIP archive of the built app directory
-    recovery_name = f"RunePilot-full-recovery-{tag}.zip"
+    recovery_name = f"PilotCore-full-recovery-{tag}.zip"
     recovery_zip = output_dir / recovery_name
     with zipfile.ZipFile(recovery_zip, "w", compression=zipfile.ZIP_DEFLATED) as zf:
         for file_path in sorted(dist_app_dir.rglob("*")):
@@ -84,7 +84,7 @@ def build_release_artifacts(
 
     manifest = {
         **canonical_body,
-        "release_notes": release_notes or f"RunePilot {tag} Windows release.",
+        "release_notes": release_notes or f"PilotCore {tag} Windows release.",
         "installer_filename": installer_path.name,
         "installer_url": f"{base_url}/{installer_path.name}",
         "installer_sha256": installer_sha,

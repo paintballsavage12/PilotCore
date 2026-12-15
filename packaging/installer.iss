@@ -10,7 +10,7 @@
 #define AppName "PilotCore"
 #define AppDataName "RunePilot"
 #define AppPublisher "PilotCore"
-#define AppExeName "RunePilot.exe"
+#define AppExeName "PilotCore.exe"
 #define AppId "{{B9B2C52E-4C4E-4F31-9B18-8E3B9A4A77D1}"
 
 [Setup]
@@ -26,7 +26,7 @@ PrivilegesRequiredOverridesAllowed=dialog
 ArchitecturesAllowed=x64compatible
 ArchitecturesInstallIn64BitMode=x64compatible
 OutputDir=..\dist\installer
-OutputBaseFilename=RunePilotSetup
+OutputBaseFilename=PilotCoreSetup
 SetupIconFile=..\runepilot\assets\runepilot.ico
 UninstallDisplayIcon={app}\{#AppExeName}
 Compression=lzma2/ultra64
@@ -44,8 +44,8 @@ Name: "english"; MessagesFile: "compiler:Default.isl"
 Name: "desktopicon"; Description: "Create a &desktop shortcut"; GroupDescription: "Additional shortcuts:"
 
 [Files]
-; Bundle the complete PyInstaller output (Python runtime, PySide6, OpenCV, RunePilot.exe, RunePilotUpdater.exe)
-Source: "..\dist\RunePilot\*"; DestDir: "{app}"; Flags: ignoreversion recursesubdirs createallsubdirs
+; Bundle the complete PyInstaller output (Python runtime, PySide6, OpenCV, PilotCore.exe, PilotCoreUpdater.exe)
+Source: "..\dist\PilotCore\*"; DestDir: "{app}"; Flags: ignoreversion recursesubdirs createallsubdirs
 
 [Dirs]
 ; Ensure user data directories exist separately from installation files (preserve existing RunePilot data)

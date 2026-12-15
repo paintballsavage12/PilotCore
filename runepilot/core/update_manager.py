@@ -464,7 +464,7 @@ class UpdateManager:
                 if not release.manifest.full_package_url or not release.manifest.full_package_sha256:
                     raise ValueError("Full recovery package metadata missing from release manifest.")
                 archive_dest = staging_dir / (
-                    release.manifest.full_package_filename or "RunePilot-full-recovery.zip"
+                    release.manifest.full_package_filename or "PilotCore-full-recovery.zip"
                 )
                 self._deps.download_verified_file(
                     url=release.manifest.full_package_url,
@@ -526,7 +526,9 @@ class UpdateManager:
         if not job_path.exists():
             raise FileNotFoundError(f"Update job file missing: {job_path}")
 
-        updater_exe = self._paths.install_dir / "RunePilotUpdater.exe"
+        updater_exe = self._paths.install_dir / "PilotCoreUpdater.exe"
+        if not updater_exe.exists():
+            updater_exe = self._paths.install_dir / "RunePilotUpdater.exe"
         if getattr(sys, "frozen", False) and updater_exe.exists():
             cmd = [str(updater_exe), "--job", str(job_path)]
         else:
