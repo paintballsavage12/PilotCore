@@ -173,11 +173,21 @@ class RunePilotMainWindow(QMainWindow):
         self._timer.start()
 
         self._tutorial_prompted = False
+        self._rustpilot_was_running = False
         self.logger.info("System", f"Pilot Core v{__version__} initialized (Test Mode: {self.input_controller.test_mode})")
         self._on_telemetry(self.engine.get_telemetry())
 
     def _on_tick(self) -> None:
         self._on_telemetry(self.engine.get_telemetry())
+        rust_running = self.rustpilot_manager.is_running()
+        if rust_running:
+            self._rustpilot_was_running = True
+        elif self._rustpilot_was_running:
+            self._rustpilot_was_running = False
+            # If user was only in RustPilot (main window hidden), exit cleanly when RustPilot closes
+            if not self.isVisible():
+                self.close()
+                return
         if self.root_stack.currentWidget() is self.hub_page:
             self.hub_page.refresh_status()
 
@@ -192,7 +202,7 @@ class RunePilotMainWindow(QMainWindow):
             on_open_settings=lambda: self.navigate_to("settings"),
             on_check_updates=self._open_updates_from_hub,
             on_open_tutorial=self.show_tutorial,
-            on_rustpilot_launched=self.show_quick_switcher,
+            on_rustpilot_launched=self._on_rustpilot_launched,
         )
         self.root_stack.addWidget(self.hub_page)
 
@@ -201,6 +211,7 @@ class RunePilotMainWindow(QMainWindow):
             on_open_hub=self._bring_hub_to_front,
             on_open_rustpilot=self.switch_to_rustpilot,
             on_open_runepilot=self._bring_runepilot_to_front,
+            on_dismissed=self._on_switcher_dismissed,
         )
 
         # View 1: RunePilot Workspace
@@ -427,6 +438,17 @@ class RunePilotMainWindow(QMainWindow):
         self.dashboard_page.stop_btn.setText(f"Stop ({hk.stop})")
         self.dashboard_page.emergency_btn.setText(f"EMERGENCY STOP ({hk.emergency_stop})")
         self.top_emerg_btn.setText(f"EMERGENCY STOP ({hk.emergency_stop})")
+
+    def _on_rustpilot_launched(self) -> None:
+        """Close/hide the Pilot Core main menu while the user is in RustPilot, keeping Quick Switcher available."""
+        self._rustpilot_was_running = self.rustpilot_manager.is_running()
+        self.hide()
+        self.show_quick_switcher()
+
+    def _on_switcher_dismissed(self) -> None:
+        """If the user dismisses the floating switcher while Pilot Core is hidden, exit cleanly."""
+        if not self.isVisible():
+            self.close()
 
     def show_quick_switcher(self) -> None:
         """Show the floating always-on-top Quick Switcher bar so users can swap apps without closing."""

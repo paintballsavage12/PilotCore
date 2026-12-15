@@ -17,10 +17,12 @@ class QuickSwitcherBar(QWidget):
         on_open_hub: Callable[[], None],
         on_open_rustpilot: Callable[[], None],
         on_open_runepilot: Callable[[], None],
+        on_dismissed: Callable[[], None] | None = None,
         parent: QWidget | None = None,
     ) -> None:
         super().__init__(parent)
         self._drag_offset: QPoint | None = None
+        self._on_dismissed = on_dismissed
 
         self.setWindowTitle("Pilot Core Switcher")
         self.setWindowFlags(
@@ -85,11 +87,16 @@ class QuickSwitcherBar(QWidget):
             "QPushButton { background: transparent; color: #9CA3AF; border: none; font-size: 15px; font-weight: 700; }"
             "QPushButton:hover { color: #FFFFFF; }"
         )
-        self.hide_btn.clicked.connect(self.hide)
+        self.hide_btn.clicked.connect(self._handle_dismiss)
         row.addWidget(self.hide_btn)
 
         outer.addWidget(pill)
         self.adjustSize()
+
+    def _handle_dismiss(self) -> None:
+        self.hide()
+        if self._on_dismissed is not None:
+            self._on_dismissed()
 
     def position_top_center(self) -> None:
         screen = self.screen()
