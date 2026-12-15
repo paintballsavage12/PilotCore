@@ -417,32 +417,50 @@ class UpdateManager:
             mode = plan.mode
             obsolete_files = list(plan.obsolete_files_to_remove)
 
+            use_full_package = plan.mode == "full_package"
             if plan.mode == "incremental" and plan.files_to_download:
                 total_files = len(plan.files_to_download) + len(plan.dependencies_to_install)
                 completed = 0
-                for fentry in plan.files_to_download:
-                    dest = files_stage / fentry.relative_path
-                    self._deps.download_verified_file(
-                        url=fentry.url,
-                        destination=dest,
-                        expected_sha256=fentry.sha256,
-                    )
-                    expected_hashes[fentry.relative_path] = fentry.sha256
-                    completed += 1
-                    if progress_cb:
-                        progress_cb(completed, max(1, total_files))
+                try:
+                    for fentry in plan.files_to_download:
+                        dest = files_stage / fentry.relative_path
+                        self._deps.download_verified_file(
+                            url=fentry.url,
+                            destination=dest,
+                            expected_sha256=fentry.sha256,
+                        )
+                        expected_hashes[fentry.relative_path] = fentry.sha256
+                        completed += 1
+                        if progress_cb:
+                            progress_cb(completed, max(1, total_files))
 
-                for dep in plan.dependencies_to_install:
-                    dep_dest = deps_stage / dep.filename
-                    self._deps.download_verified_file(
-                        url=dep.url,
-                        destination=dep_dest,
-                        expected_sha256=dep.sha256,
-                    )
-                    completed += 1
-                    if progress_cb:
-                        progress_cb(completed, max(1, total_files))
-            elif plan.mode == "full_package":
+                    for dep in plan.dependencies_to_install:
+                        dep_dest = deps_stage / dep.filename
+                        self._deps.download_verified_file(
+                            url=dep.url,
+                            destination=dep_dest,
+                            expected_sha256=dep.sha256,
+                        )
+                        completed += 1
+                        if progress_cb:
+                            progress_cb(completed, max(1, total_files))
+                except requests.HTTPError:
+                    # Per-file assets are not uploaded individually on GitHub Releases;
+                    # seamlessly fall back to the verified full recovery archive.
+                    if release.manifest.full_package_url and release.manifest.full_package_sha256:
+                        self._logger.info(
+                            "Updater",
+                            "Individual release file asset unavailable; falling back to verified full recovery archive.",
+                        )
+                        shutil.rmtree(files_stage, ignore_errors=True)
+                        files_stage.mkdir(parents=True, exist_ok=True)
+                        expected_hashes.clear()
+                        mode = "full_package"
+                        use_full_package = True
+                    else:
+                        raise
+
+            if use_full_package:
                 if not release.manifest.full_package_url or not release.manifest.full_package_sha256:
                     raise ValueError("Full recovery package metadata missing from release manifest.")
                 archive_dest = staging_dir / (

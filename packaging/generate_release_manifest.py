@@ -26,13 +26,18 @@ def build_release_artifacts(
     version: str,
     repo: str,
     channel: str = "stable",
-    min_compatible_version: str = "1.0.0",
+    min_compatible_version: str | None = None,
     release_notes: str = "",
     obsolete_files: list[str] | None = None,
 ) -> dict[str, Path]:
     output_dir.mkdir(parents=True, exist_ok=True)
-    tag = f"v{version.lstrip('vV')}"
+    clean_ver = version.lstrip("vV")
+    tag = f"v{clean_ver}"
     base_url = f"https://github.com/{repo}/releases/download/{tag}"
+    # GitHub Releases publishes the verified full recovery ZIP + installer rather than
+    # hundreds of loose files; defaulting min_compatible_version to the release version
+    # ensures all existing installs cleanly pull the verified recovery archive.
+    effective_min_compat = (min_compatible_version or clean_ver).lstrip("vV")
 
     # 1. Create full recovery ZIP archive of the built app directory
     recovery_name = f"RunePilot-full-recovery-{tag}.zip"
@@ -59,10 +64,10 @@ def build_release_artifacts(
     recovery_sha = sha256_file(recovery_zip)
 
     canonical_body = {
-        "version": version.lstrip("vV"),
+        "version": clean_ver,
         "channel": channel,
         "release_date": datetime.now(timezone.utc).strftime("%Y-%m-%d"),
-        "minimum_compatible_version": min_compatible_version.lstrip("vV"),
+        "minimum_compatible_version": effective_min_compat,
         "files": {k: files_map[k] for k in sorted(files_map)},
         "changed_files": sorted(files_map.keys()),
         "obsolete_files": sorted(obsolete_files or []),
@@ -113,7 +118,7 @@ def main() -> int:
     parser.add_argument("--version", required=True, help="Semantic version (e.g. 1.0.0)")
     parser.add_argument("--repo", default="paintballsavage12/runepilot", help="GitHub owner/repo")
     parser.add_argument("--channel", default="stable", choices=["stable", "beta"])
-    parser.add_argument("--min-compatible", default="1.0.0")
+    parser.add_argument("--min-compatible", default=None)
     args = parser.parse_args()
 
     out = build_release_artifacts(
